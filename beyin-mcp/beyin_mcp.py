@@ -9,7 +9,7 @@ gozcu kontrolu -> sonuc. Tam otomatik modda onay sorulmaz ama gozcu +
 adim siniri kalir; silme gibi geri donusuz islerde yine sorulur.
 Python stdlib, bagimliliksiz. Sadece 127.0.0.1.
 """
-import json, logging, logging.handlers, os, re, secrets, sys, threading, time, urllib.request, urllib.error
+import json, logging, select, logging.handlers, os, re, secrets, sys, threading, time, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -508,7 +508,126 @@ def model_cagir(oturum, araclarla=True):
         args["model"] = oturum["model"]
     if araclarla:
         args["araclar"] = arac_tanimlari()
+    # Testler mcp_call'u degistirirse eski yol; canlida gercek akis.
+    if mcp_call is _ORIJINAL_MCP_CALL and os.environ.get("BEYIN_AKIS", "1") != "0":
+        try:
+            return model_cagir_akis(oturum, args)
+        except AkisYok:
+            pass
     return mcp_call("model", "model_sohbet", args, timeout=200)
+
+
+# --- Gercek akis (token token): model-mcp /api/sohbet-akis -> beyin -> panel ---
+_ORIJINAL_MCP_CALL = mcp_call
+MODEL_AKIS_URL = os.environ.get("BEYIN_MODEL_AKIS_URL", "http://127.0.0.1:3934/api/sohbet-akis")
+_JSON_ARAC_BASI = re.compile(r'^(```(?:json)?\s*)?[\[{]\s*("(name|tool|function|arguments)"|\{\s*"name")', re.S)
+
+
+class AkisYok(Exception):
+    """model-mcp akis ucu yok/ulasilamadi: eski (tek parca) cagriya don."""
+
+
+def akis_gorunur(ham):
+    """Kullaniciya gosterilecek kisim: <think> bloklari ve arac JSON'u gizlenir."""
+    t = ham or ""
+    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
+    if "<think>" in t:
+        t = t.split("<think>")[0]
+    # yarim kalmis etiket (orn. '<thi') bekletilir
+    m = re.search(r"<[/a-zA-Z]*$", t)
+    if m and ("<think>".startswith(m.group(0)) or "</think>".startswith(m.group(0))):
+        t = t[:m.start()]
+    s = t.lstrip()
+    if s[:1] in ("{", "[") and len(s) < 2:
+        return ""  # tek karakter: JSON mi kaynak numarasi mi belli degil, bekle
+    if s.startswith(("{", "```json", "```{", "<tool_call", "<|tool")) or \
+            (s.startswith("[") and s[1:2] in ("{", '"', "[", " ")) or _JSON_ARAC_BASI.match(s):
+        return ""
+    return t
+
+
+def _akis_yaz(oturum, ham, arac_modu=False):
+    gorunur = "" if arac_modu else akis_gorunur(ham)
+    if gorunur != oturum.get("akis", ""):
+        oturum["akis"] = gorunur
+        oturum["akis_no"] = oturum.get("akis_no", 0) + 1
+
+
+def _akis_sifirla(oturum):
+    if oturum.get("akis"):
+        oturum["akis"] = ""
+        oturum["akis_no"] = oturum.get("akis_no", 0) + 1
+    else:
+        oturum.setdefault("akis", "")
+
+
+def model_cagir_akis(oturum, args):
+    """model-mcp'den NDJSON akisini okur; metin parcalarini oturum['akis']a yazar.
+    Durdur (iptal) gelirse baglanti kapatilir. Sonuc model_sohbet ile ayni bicimde."""
+    req = urllib.request.Request(MODEL_AKIS_URL, data=json.dumps(args).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        resp = urllib.request.urlopen(req, timeout=200)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise AkisYok("akis ucu yok")
+        raise
+    except urllib.error.URLError as e:
+        raise AkisYok(str(e)[:200])
+    try:
+        _sok = resp.fp.raw._sock
+    except Exception:
+        _sok = None
+    ham = ""
+    arac_modu = False
+    bitti = None
+    _akis_sifirla(oturum)
+    try:
+        with resp:
+            while True:
+                if oturum.get("iptal"):
+                    return {"saglayici": oturum.get("saglayici"), "model": oturum.get("model_adi"),
+                            "cevap": ham, "arac_cagrilari": [], "iptal": True}
+                if _sok is not None:
+                    # Durdur icin yarim saniyede bir kontrol; soket zaman asimi
+                    # kullanilmaz (zaman asimindan sonra tamponlu okuyucu bozulur).
+                    hazir, _, _ = select.select([_sok], [], [], 0.5)
+                    if not hazir:
+                        continue
+                satir = resp.readline()
+                if not satir:
+                    break
+                satir = satir.strip()
+                if not satir:
+                    continue
+                try:
+                    olay = json.loads(satir)
+                except Exception:
+                    continue
+                tip = olay.get("tip")
+                if tip == "parca":
+                    ham += olay.get("metin") or ""
+                    _akis_yaz(oturum, ham, arac_modu)
+                elif tip == "bitti":
+                    bitti = olay
+                    break
+                elif tip == "hata":
+                    raise ValueError(str(olay.get("hata") or "akis hatasi")[:400])
+    finally:
+        pass
+    if bitti is None:
+        if not ham:
+            raise ValueError("akis bitti olayi gelmeden kapandi")
+        bitti = {"cevap": ham, "arac_cagrilari": []}
+    araclar = bitti.get("arac_cagrilari") or []
+    cevap = bitti.get("cevap") if isinstance(bitti.get("cevap"), str) else ham
+    if araclar or metin_arac_ayikla(cevap):
+        _akis_sifirla(oturum)  # arac cagrisi: gosterilen ara metin adimlara gider
+    else:
+        _akis_yaz(oturum, cevap)
+    return {"saglayici": bitti.get("saglayici"), "model": bitti.get("model"),
+            "cevap": cevap, "kullanim": bitti.get("kullanim", {}),
+            "arac_cagrilari": araclar, "sure_sn": bitti.get("sure_sn")}
 
 def metin_arac_ayikla(text):
     """Model araci metin JSON olarak yazarsa ayikla (ic ice parantez dahil)."""
@@ -1344,8 +1463,46 @@ def gorev_durum(oid):
         "bitti": bitti,
         "adimlar": list(oturum.get("adimlar") or []),
         "baglam": baglam_durumu(oturum),
+        "akis": "" if bitti else (oturum.get("akis") or ""),
+        "akis_no": oturum.get("akis_no", 0),
         "sonuc": oturum.get("son_paket") if bitti else None,
     }
+
+
+def gorev_akis(handler, oid):
+    """SSE: gorev durumu / adimlar / akan cevap degistikce hemen gonderir.
+    Gorev bitince son olayi yollar ve kapatir."""
+    oturum = gorev_yukle(oid)
+    if not oturum:
+        return handler._send(404, {"error": "oturum bulunamadi"})
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Accel-Buffering", "no")
+    handler.send_header("Connection", "close")
+    handler.end_headers()
+    son = None
+    son_kalp = time.time()
+    bas = time.time()
+    try:
+        while True:
+            d = gorev_durum(oid)
+            anahtar = (d["durum"], d["akis_no"], len(d["adimlar"]), d["bitti"],
+                       len(d["akis"]), json.dumps(d["adimlar"][-1:], ensure_ascii=False))
+            if anahtar != son:
+                son = anahtar
+                handler.wfile.write(("data: " + json.dumps(d, ensure_ascii=False) + "\n\n").encode())
+                handler.wfile.flush()
+                son_kalp = time.time()
+            elif time.time() - son_kalp > 10:
+                handler.wfile.write(b": kalp\n\n")
+                handler.wfile.flush()
+                son_kalp = time.time()
+            if d["bitti"] or time.time() - bas > 3600:
+                return
+            time.sleep(0.04)
+    except (BrokenPipeError, ConnectionResetError, OSError):
+        return
 
 def gorev_durdur(body):
     oturum = gorev_yukle(body.get("oturum"))
@@ -1626,6 +1783,11 @@ def make_handler(kind):
                     return self._send(200, gorev_durum(oid))
                 except ValueError as e:
                     return self._send(404, {"error": str(e)})
+            if kind == "panel" and p == "/api/gorev-akis":
+                if not self._auth():
+                    return self._send(401, {"error": "yetkisiz"})
+                oid = (parse_qs(urlparse(self.path).query).get("oturum") or [""])[0]
+                return gorev_akis(self, oid)
             return self._send(404, {"error": "yok"})
         def do_POST(self):
             if not self._host_ok() or not self._origin_ok():

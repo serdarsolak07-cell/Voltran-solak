@@ -41,6 +41,7 @@ MODULES = [
     ("model-mcp", "Model", 3934, 3935, "7 aktif sağlayıcı"),
     ("beyin-mcp", "Beyin", 3936, 3937, "Yönetici beyin (orkestratör)"),
     ("arama-mcp", "Web Arama", 3938, 3938, "Web araması + kaynaklı kısa cevap"),
+    ("talimat-mcp", "Talimat / SpecKit", 3939, 3939, "Şartname + plan + görev + talimat üretici"),
 ]
 STDIO = {
     "skill-mcp": "bash /media/s/PROJELER/Voltran/skill-mcp/scripts/mcp.sh",
@@ -53,6 +54,7 @@ STDIO = {
     "model-mcp": "bash /media/s/PROJELER/Voltran/model-mcp/scripts/mcp.sh",
     "beyin-mcp": "bash /media/s/PROJELER/Voltran/beyin-mcp/scripts/mcp.sh",
     "arama-mcp": "/media/s/PROJELER/Voltran/arama-mcp/.venv/bin/python /media/s/PROJELER/Voltran/arama-mcp/scripts/mcp_stdio.py",
+    "talimat-mcp": "bash /media/s/PROJELER/Voltran/talimat-mcp/scripts/mcp.sh",
 }
 PROVIDERS = [
     {"id": "deepseek", "ad": "DeepSeek", "env": "DEEPSEEK_API_KEY",
@@ -632,6 +634,18 @@ def model_chat_durum(oid):
         raise ValueError("oturum gerekli")
     return beyin_get("/api/gorev-durum?oturum=" + oid, timeout=15)
 
+def beyin_akis_ac(oid):
+    """Beynin SSE akisini acar (token panelde kalir, tarayiciya gitmez)."""
+    cfg = VOLTRAN / "beyin-mcp" / "config.json"
+    token = ""
+    try:
+        token = json.loads(cfg.read_text(encoding="utf-8")).get("token", "")
+    except Exception:
+        pass
+    req = urllib.request.Request("http://127.0.0.1:3936/api/gorev-akis?oturum=" + oid,
+        headers={**({"Authorization": f"Bearer {token}"} if token else {})})
+    return urllib.request.urlopen(req, timeout=3700)
+
 def model_chat_durdur(body):
     return beyin_call("/api/gorev-durdur", body, timeout=15)
 
@@ -800,6 +814,7 @@ body.side-closed aside{display:none}
  #send{padding:13px 14px}
  .welcome h1{font-size:26px}
 }
+.akis-imlec{display:inline-block;margin-left:1px;opacity:.8;animation:akisYan 1s steps(2,start) infinite}@keyframes akisYan{to{visibility:hidden}}.akis-metin{white-space:normal}
 </style></head><body>
 <div id="backdrop" onclick="toggleSide(false)"></div>
 <aside id="side">
@@ -1056,7 +1071,7 @@ const I18N_EN={
 'çalışıyor':'running','kapalı':'off','yeniden başlat':'restart','Yeniden başlat':'Restart',
 'Stdio kopyala':'Copy stdio','Otomatik (zincir)':'Auto (chain)','anahtar var ✓':'key set ✓','anahtar yok':'no key',
 'yerel':'local','Anahtarı kaydet':'Save key','Sil':'Delete','Test et':'Test','Modeller':'Models',
-'Adresi kaydet':'Save address','kopyala':'copy','🔊 oku':'🔊 read','Düşünüyor…':'Thinking…',
+'Adresi kaydet':'Save address','kopyala':'copy','🔊 oku':'🔊 read','Düşünüyor…':'Thinking…','Durduruluyor…':'Stopping…','Çalışıyor…':'Working…',
 'Boş cevap':'Empty reply','Kopyalandı':'Copied','Ayarlar kaydedildi ✓':'Settings saved ✓',
 'Anahtar kaydedildi ✓ (gösterilmez)':'Key saved ✓ (not shown)','Adres kaydedildi ✓':'Address saved ✓',
 'Test ediliyor…':'Testing…','Modeller alınıyor…':'Fetching models…','Anahtar boş':'Key is empty',
@@ -1360,6 +1375,44 @@ async function beyinDevam(oturum,btn){btn.disabled=true;
  }catch(e){b.textContent='Hata: '+e}
  $('chat').scrollTop=$('chat').scrollHeight}
 let aktifOturum=null;
+/* Canli akis: beyin -> panel SSE. Akan metin ayni balonda guncellenir (tekrar yok). */
+function akisCiz(b,d){
+ const yakin=($('chat').scrollHeight-$('chat').scrollTop-$('chat').clientHeight)<80;
+ const adim=(d.adimlar&&d.adimlar.length)?'<div class="meta">'+d.adimlar.map(a=>esc(a.ozet)).join('<br>')+'</div>':'';
+ let h;
+ if(d.akis){
+  let t=d.akis;
+  if(((t.match(/```/g)||[]).length)%2===1)t+='\n```';
+  h='<div class="akis-metin">'+md(t)+'<span class="akis-imlec">▍</span></div>'+adim;
+ }else{
+  h='<div>'+esc(trText(d.durum==='durduruldu'?'Durduruluyor…':'Çalışıyor…'))+'</div>'+adim;
+ }
+ if(b._akisHtml!==h){b._akisHtml=h;b.innerHTML=h;if(yakin)$('chat').scrollTop=$('chat').scrollHeight}
+}
+function gorevIzle(oturum,b){
+ return new Promise(resolve=>{
+  let bitti=false, es=null, yoklama=null;
+  const uygula=d=>{
+   if(bitti||!d)return;
+   if(d.baglam)baglamGoster(d.baglam);
+   if(d.bitti){bitti=true;try{if(es)es.close()}catch(e){}if(yoklama)clearInterval(yoklama);
+    resolve(d.sonuc||{reply:trText('Görev tamamlandı.'),oturum:oturum,adimlar:d.adimlar||[]});return}
+   akisCiz(b,d);
+  };
+  const yoklamayaGec=()=>{
+   if(bitti||yoklama)return;
+   try{if(es)es.close()}catch(e){}
+   yoklama=setInterval(async()=>{try{uygula(await jget('/api/chat-durum?oturum='+encodeURIComponent(oturum)))}catch(e){}},400);
+  };
+  if(window.EventSource){
+   try{
+    es=new EventSource('/api/chat-akis?oturum='+encodeURIComponent(oturum));
+    es.onmessage=e=>{try{uygula(JSON.parse(e.data))}catch(err){}};
+    es.onerror=()=>{yoklamayaGec()};
+   }catch(e){yoklamayaGec()}
+  }else yoklamayaGec();
+ })
+}
 async function gorevDurdur(){
  if(!aktifOturum)return;
  const sb=$('stopbtn');if(sb)sb.disabled=true;
@@ -1382,16 +1435,7 @@ async function ask(q){if(!cur)newChat();
    aktifOturum=st.oturum;
    cur.oturumlar=cur.oturumlar||[];if(!cur.oturumlar.includes(st.oturum))cur.oturumlar.push(st.oturum);
    if(sb){sb.style.display='';sb.disabled=false}
-   while(true){
-    await new Promise(ok=>setTimeout(ok,650));
-    const d=await jget('/api/chat-durum?oturum='+encodeURIComponent(st.oturum));
-    if(d.baglam)baglamGoster(d.baglam);
-    if(d.adimlar&&d.adimlar.length){
-     b.innerHTML='<div>'+esc(trText('Çalışıyor…'))+'</div><div class="meta">'+d.adimlar.map(a=>esc(a.ozet)).join('<br>')+'</div>';
-     $('chat').scrollTop=$('chat').scrollHeight;
-    }
-    if(d.bitti){r=d.sonuc||{reply:trText('Görev tamamlandı.'),oturum:st.oturum,adimlar:d.adimlar||[]};break}
-   }
+   r=await gorevIzle(st.oturum,b);
   }else{r=st}
   if(r.oturum){cur.oturumlar=cur.oturumlar||[];if(!cur.oturumlar.includes(r.oturum))cur.oturumlar.push(r.oturum)}
   const meta=[r.saglayici,r.model,r.sure_sn?r.sure_sn+'sn':''].filter(Boolean).join(' · ');
@@ -1614,6 +1658,34 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, model_chat_durum(_oid))
             except ValueError as e:
                 self._send(404, {"error": str(e)})
+        elif p == "/api/chat-akis":
+            from urllib.parse import parse_qs as _pq
+            _oid = (_pq(self.path.split("?", 1)[1]).get("oturum") or [""])[0] if "?" in self.path else ""
+            _oid = re.sub(r"[^A-Za-z0-9_-]", "", _oid)
+            if not _oid:
+                self._send(400, {"error": "oturum gerekli"}); return
+            try:
+                up = beyin_akis_ac(_oid)
+            except Exception as e:
+                self._send(502, {"error": f"akis yok ({type(e).__name__})"}); return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            try:
+                with up:
+                    while True:
+                        satir = up.readline()
+                        if not satir:
+                            break
+                        self.wfile.write(satir)
+                        if satir in (b"\n", b"\r\n"):
+                            self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            self.close_connection = True
         elif p == "/api/ses/durum":
             self._send(200, {"tts": port_open(8895), "stt": port_open(8896)})
         elif p in ("/health", "/api/health"):

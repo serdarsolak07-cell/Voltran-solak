@@ -479,6 +479,241 @@ TOOLS = {
 }
 
 
+
+# --- Akisli (stream=True) sohbet: beyin icin NDJSON parca parca cevap ---
+class AkisHatasi(Exception):
+    pass
+
+
+def _akis_istegi(url, payload, headers, timeout):
+    data = json.dumps(payload).encode()
+    req = urllib.request.Request(url, data=data, method="POST")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("Accept", "text/event-stream")
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    return urllib.request.urlopen(req, timeout=timeout or CFG["timeout"])
+
+
+def _sse_olaylari(resp):
+    """SSE satirlarini (event, data) olarak verir."""
+    olay = None
+    veri = []
+    for ham in resp:
+        satir = ham.decode("utf-8", "replace").rstrip("\r\n")
+        if not satir:
+            if veri:
+                yield olay, "\n".join(veri)
+            olay, veri = None, []
+            continue
+        if satir.startswith(":"):
+            continue
+        if satir.startswith("event:"):
+            olay = satir[6:].strip()
+        elif satir.startswith("data:"):
+            veri.append(satir[5:].lstrip())
+        elif satir.startswith("{"):  # SSE olmayan duz JSON satiri
+            yield None, satir
+    if veri:
+        yield olay, "\n".join(veri)
+
+
+def _openai_parcalari(resp):
+    araclar = {}
+    kullanim = {}
+    for _olay, veri in _sse_olaylari(resp):
+        if veri.strip() == "[DONE]":
+            break
+        try:
+            d = json.loads(veri)
+        except Exception:
+            continue
+        if isinstance(d.get("error"), (dict, str)) and d.get("error"):
+            raise AkisHatasi(mask(json.dumps(d["error"], ensure_ascii=False))[:300])
+        if d.get("usage"):
+            kullanim = d["usage"]
+        for ch in d.get("choices") or []:
+            delta = ch.get("delta") or {}
+            icerik = delta.get("content")
+            if isinstance(icerik, list):
+                icerik = "".join(p.get("text", "") for p in icerik if isinstance(p, dict))
+            if icerik:
+                yield ("metin", icerik)
+            for tc in delta.get("tool_calls") or []:
+                i = tc.get("index", 0)
+                yuva = araclar.setdefault(i, {"id": "", "type": "function",
+                                              "function": {"name": "", "arguments": ""}})
+                if tc.get("id"):
+                    yuva["id"] = tc["id"]
+                fn = tc.get("function") or {}
+                if fn.get("name"):
+                    yuva["function"]["name"] += fn["name"]
+                if fn.get("arguments"):
+                    yuva["function"]["arguments"] += fn["arguments"]
+            # bazi saglayicilar akista tam mesaji 'message' icinde verir
+            msg = ch.get("message") or {}
+            if msg.get("content") and not delta:
+                yield ("metin", msg["content"])
+    yield ("son", {"kullanim": kullanim,
+                   "arac_cagrilari": [araclar[i] for i in sorted(araclar)]})
+
+
+def _anthropic_parcalari(resp):
+    araclar = {}
+    kullanim = {}
+    aktif = None
+    for olay, veri in _sse_olaylari(resp):
+        try:
+            d = json.loads(veri)
+        except Exception:
+            continue
+        tur = d.get("type") or olay
+        if tur == "error":
+            raise AkisHatasi(mask(json.dumps(d.get("error"), ensure_ascii=False))[:300])
+        if tur == "message_start":
+            kullanim.update((d.get("message") or {}).get("usage") or {})
+        elif tur == "content_block_start":
+            cb = d.get("content_block") or {}
+            if cb.get("type") == "tool_use":
+                aktif = d.get("index", 0)
+                araclar[aktif] = {"id": cb.get("id", ""), "type": "function",
+                                  "function": {"name": cb.get("name", ""), "arguments": ""},
+                                  "_parca": ""}
+            else:
+                aktif = None
+                if cb.get("type") == "text" and cb.get("text"):
+                    yield ("metin", cb["text"])
+        elif tur == "content_block_delta":
+            dl = d.get("delta") or {}
+            if dl.get("type") == "text_delta" and dl.get("text"):
+                yield ("metin", dl["text"])
+            elif dl.get("type") == "input_json_delta" and d.get("index") in araclar:
+                araclar[d.get("index")]["_parca"] += dl.get("partial_json", "")
+        elif tur == "message_delta":
+            kullanim.update(d.get("usage") or {})
+    for a in araclar.values():
+        a["function"]["arguments"] = a.pop("_parca", "") or "{}"
+    yield ("son", {"kullanim": kullanim,
+                   "arac_cagrilari": [araclar[i] for i in sorted(araclar)]})
+
+
+def _akis_saglayici(provider, model, messages, max_tokens, temperature, tools):
+    """Tek saglayiciya stream=True istek atar; ('metin', parca) ve ('son', bilgi) verir."""
+    key = api_key(provider)
+    if not key and not provider["yerel"]:
+        raise ValueError(f"{provider['id']}: anahtar yok")
+    base = base_url_of(provider)
+    model = model or default_model(provider)
+    if not model:
+        raise ValueError(f"{provider['id']}: model belirtilmeli")
+    if provider["protokol"] == "anthropic":
+        system = "\n".join(m["content"] for m in messages if m.get("role") == "system")
+        payload = {"model": model, "max_tokens": max_tokens, "stream": True,
+                   "messages": [m for m in messages if m.get("role") != "system"]}
+        if system:
+            payload["system"] = system
+        if temperature is not None:
+            payload["temperature"] = temperature
+        resp = _akis_istegi(base + "/v1/messages", payload,
+                            {"x-api-key": key, "anthropic-version": "2023-06-01"}, None)
+        with resp:
+            yield from _anthropic_parcalari(resp)
+        return
+    payload = {"model": model, "messages": messages, "max_tokens": max_tokens,
+               "stream": True}
+    if provider["id"] == "nvidia" and "nemotron" in model:
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+    if temperature is not None:
+        payload["temperature"] = temperature
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    resp = _akis_istegi(base + "/chat/completions", payload, headers, None)
+    with resp:
+        yield from _openai_parcalari(resp)
+
+
+def _sohbet_zinciri(args):
+    istenen = args.get("saglayici") or args.get("provider")
+    zincir_ids = [str(i) for i in (args.get("zincir") or [])]
+    if zincir_ids and not istenen:
+        zincir = [ACTIVE_BY_ID[i] for i in zincir_ids if i in ACTIVE_BY_ID]
+        if not zincir:
+            raise ValueError("zincirde gecerli saglayici yok")
+    elif istenen:
+        p = resolve_provider(istenen)
+        if not p:
+            raise ValueError(f"bilinmeyen saglayici: {istenen} "
+                             f"(aktif: {', '.join(ACTIVE_BY_ID)})")
+        zincir = [p]
+        if args.get("yedek"):
+            zincir += [q for q in ACTIVE if q["id"] != p["id"]]
+    else:
+        gorev = fold(args.get("gorev") or "genel")
+        ids = TASK_ROUTES.get(gorev, TASK_ROUTES["genel"])
+        zincir = [ACTIVE_BY_ID[i] for i in ids]
+    return zincir
+
+
+def sohbet_akis(args):
+    """tool_sohbet ile ayni secim/yedek mantigi, ama cevabi parca parca verir.
+    Olaylar: basladi, parca (yalnizca asistan metni), bitti, hata.
+    Arac cagrilari parca olarak gonderilmez; 'bitti' icinde toplanir."""
+    if args.get("onay") is not True:
+        raise ValueError("dis ag cagrisi icin onay=true gerekli")
+    messages = _messages_from(args)
+    max_tokens = max(1, min(int(args.get("max_tokens") or 1024), 16384))
+    temp = args.get("temperature")
+    temp = None if temp is None else max(0.0, min(float(temp), 2.0))
+    zincir = _sohbet_zinciri(args)
+    hatalar = []
+    for p in zincir:
+        if not api_key(p) and not p["yerel"]:
+            hatalar.append({"saglayici": p["id"], "hata": "anahtar yok"})
+            continue
+        model = (args.get("model") if p is zincir[0] else None) or default_model(p)
+        t0 = time.time()
+        text = ""
+        basladi = False
+        son = {"kullanim": {}, "arac_cagrilari": []}
+        try:
+            for tur, deger in _akis_saglayici(
+                    p, args.get("model") if p is zincir[0] else None,
+                    messages, max_tokens, temp,
+                    tools=args.get("araclar") or args.get("tools")):
+                if tur == "metin":
+                    if not basladi:
+                        basladi = True
+                        yield {"tip": "basladi", "saglayici": p["id"], "model": model}
+                    text += deger
+                    yield {"tip": "parca", "metin": deger}
+                elif tur == "son":
+                    son = deger
+        except Exception as exc:
+            if text or son.get("arac_cagrilari"):
+                # yarida koptu: elde olani ver, zincire gecme (tekrar olmasin)
+                yield {"tip": "bitti", "saglayici": p["id"], "model": model,
+                       "cevap": text, "kullanim": son.get("kullanim", {}),
+                       "arac_cagrilari": son.get("arac_cagrilari", []),
+                       "sure_sn": round(time.time() - t0, 2),
+                       "denenenler": hatalar, "yarim": True,
+                       "uyari": mask(exc)[:200]}
+                return
+            hatalar.append({"saglayici": p["id"], "hata": mask(exc)})
+            continue
+        araclar = son.get("arac_cagrilari") or []
+        if not text.strip() and not araclar:
+            hatalar.append({"saglayici": p["id"], "hata": "bos cevap"})
+            continue
+        yield {"tip": "bitti", "saglayici": p["id"], "model": model,
+               "cevap": text, "kullanim": son.get("kullanim", {}),
+               "arac_cagrilari": araclar,
+               "sure_sn": round(time.time() - t0, 2), "denenenler": hatalar}
+        return
+    yield {"tip": "hata", "hata": "hicbir saglayici cevap vermedi: "
+           + json.dumps(hatalar, ensure_ascii=False)}
+
 def call_tool(name, args):
     if name not in TOOLS:
         raise ValueError(f"bilinmeyen arac: {name}")
@@ -622,7 +857,30 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, tool_test(body))
             except Exception as exc:
                 return self._send(400, {"hata": mask(exc)})
+        if path == "/api/sohbet-akis":
+            return self._akis_gonder(body)
         return self._send(404, {"hata": "bulunamadi"})
+
+    def _akis_gonder(self, body):
+        """NDJSON akisi: her satir bir olay (basladi/parca/bitti/hata)."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        try:
+            for olay in sohbet_akis(body):
+                self.wfile.write((json.dumps(olay, ensure_ascii=False) + "\n").encode())
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            return  # beyin baglantiyi kapatti (Durdur)
+        except Exception as exc:
+            try:
+                self.wfile.write((json.dumps({"tip": "hata", "hata": mask(exc)},
+                                             ensure_ascii=False) + "\n").encode())
+                self.wfile.flush()
+            except OSError:
+                pass
 
 
 def serve():

@@ -403,3 +403,34 @@ Modüler ajan sistemi projesi. Parçalar: /media/s/PROJELER/parca-deposu
   gunluk referans kuru; beyin bazen aramayi Ingilizce kelimelerle yapar
   ("Paris weather forecast tomorrow"); test gorevleri beyin kayitlarinda kaldi
   (silinmedi).
+
+## 2026-12-24 22:02 - Panel cevabi harf harf (token token) akis + uctan uca test
+- model-mcp: yeni uc POST /api/sohbet-akis (3934, sadece 127.0.0.1). Saglayiciya
+  stream=True ile istek atar, NDJSON olaylari dondurur: basladi / parca (yalnizca
+  asistan metni) / bitti (tam cevap + arac_cagrilari) / hata. OpenAI uyumlu SSE ve
+  Anthropic SSE ayristirilir; arac cagrisi parcalari toplanir, metin olarak
+  gonderilmez. Yedek zinciri tool_sohbet ile ayni; yarida koparsa elde olan verilir.
+- beyin-mcp: model_cagir canlida model-mcp akis ucunu kullanir (testler mcp_call'u
+  degistirdiginde eski yol). Parcalar oturum['akis'] alanina yazilir; <think>
+  bloklari ve arac JSON'u gizlenir, arac cagrisi gelirse akan metin temizlenir.
+  Durdur (iptal) akisi ~0,5 sn icinde keser (select ile bekleme; soket zaman asimi
+  tamponlu okuyucuyu bozdugu icin kullanilmadi - ilk surumdeki takilma buydu).
+  gorev-durum cevabina akis/akis_no eklendi. Yeni SSE ucu GET /api/gorev-akis.
+  Akis ucu yoksa (404) eski tek parca cagriya doner. BEYIN_AKIS=0 ile kapatilir.
+- panel: GET /api/chat-akis beyin SSE akisini tarayiciya aktarir (token tarayiciya
+  gitmez). Arayuz EventSource ile dinler, olmazsa 400 ms yoklamaya gecer. Akan
+  metin ayni bot balonunda guncellenir (tekrar yok), yanip sonen imlec, adimlar
+  altta; bitince son cevap (Kaynaklar listesi dahil) yerine yazilir. Durdur
+  dugmesi gorev calisirken gorunur.
+- Testler: model-mcp/test_model_akis.py, beyin-mcp/test_akis.py, panel/test_akis.py
+  (yeni). Tum mevcut paketler gecti (model 12, beyin 5 dosya, panel 3 dosya,
+  arama-mcp 34 kontrol).
+- Uctan uca (panel 3950, bulut: nvidia nemotron): "Kediler neden mirlar?"
+  tarayicida 28 artan metin parcasi (1,35-4,42 sn), 4,73 sn'de tam cevap.
+  Durdur: tarayicida dugmeye tiklandiktan 0,31 sn sonra durdu, durum
+  'durduruldu' kaydedildi, Devam et dugmesi gorundu.
+- Panel saglayici secimi xai; xAI anahtari gecersiz (400). yedek=True oldugu icin
+  calisan bulut modeline (nvidia) geciyor ve akis orada suruyor.
+- Sinir: Devam et / Onayla sonrasi cevap hala tek parca gelir (bu yollar
+  senkron). Panelin aktif projesi voltran-test-proje oldugu icin bazi bilgi
+  sorulari eylem sayilip otomatik devam/onay isteyebiliyor (onceki davranis).
