@@ -166,9 +166,9 @@ ARACLAR = {
  "tarayici_yaz": ("ic", "tarayici_yaz", "Açık tarayıcıda hedef alana (veya odaklı öğeye) metin yazar; enter=true ile Enter basar. Arama/normal metin onaysız; şifre alanı onaylı; kart/IBAN/ödeme alanı sert engellidir", S({"hedef": STR, "metin": STR, "enter": BOOL, "temizle": BOOL}, ["metin"]), False, False),
  "tarayici_kapat": ("ic", "tarayici_kapat", "Açık etkileşimli tarayıcı oturumunu temiz şekilde kapatır", S({}), False, False),
  "masaustu_ekran": ("ic", "masaustu_ekran", "Ubuntu X11 masaüstünün ekran görüntüsünü alır (/tmp/voltran-ekran/) ve çözünürlüğü döner", S({}), False, False),
- "masaustu_tikla": ("ic", "masaustu_tikla", "Ubuntu X11 masaüstünde (x,y) koordinatına tıklar (dugme: sol|sag|orta, cift: true|false); oyun/uygulama tıklamaları onaysız çalışır", S({"x": INT, "y": INT, "dugme": STR, "cift": BOOL}, ["x", "y"]), False, False),
- "masaustu_tus": ("ic", "masaustu_tus", "Ubuntu X11 masaüstünde metin yazar, tek tuş (Return, Space, Escape, Up/Down/Left/Right vb.) veya güvenli kısayol basar; tehlikeli sistem kısayolları engellidir", S({"metin": STR, "tus": STR, "kisayol": STR}), False, False),
- "oyun_profili": ("ic", "oyun_profili", "Oyun öğrenme profillerini emülatör tipine göre okur, kaydeder veya listeler (islem: oku|kaydet|listele; beyin-mcp/durum/oyunlar/)", S({"islem": STR, "oyun": STR, "emulator": STR, "tuslar": STR, "strateji": STR, "notlar": STR}, ["islem"]), False, False),
+ "masaustu_tikla": ("ic", "masaustu_tikla", "Ubuntu X11 masaüstünde (x,y) koordinatına tıklar (dugme: sol|sag|orta, cift: true|false); oyun/uygulama tıklamaları onaysız çalışır; varsayılan doğal insan temposu (küçük sapma, yumuşak fare yolu, doğal bekleme), tam/anında tıklama için insan_temposu=false", S({"x": INT, "y": INT, "dugme": STR, "cift": BOOL, "insan_temposu": BOOL}, ["x", "y"]), False, False),
+ "masaustu_tus": ("ic", "masaustu_tus", "Ubuntu X11 masaüstünde metin yazar, tek tuş (Return, Space, Escape, Up/Down/Left/Right vb.) veya güvenli kısayol basar; tehlikeli sistem kısayolları engellidir; varsayılan doğal insan temposu (tuş basılı tutma ve tuşlar arası doğal süre), anında için insan_temposu=false", S({"metin": STR, "tus": STR, "kisayol": STR, "insan_temposu": BOOL}), False, False),
+ "oyun_profili": ("ic", "oyun_profili", "Oyun öğrenme profillerini emülatör tipine göre okur, kaydeder veya listeler (islem: oku|kaydet|listele; beyin-mcp/durum/oyunlar/). kaydet ile oyuna uygun tempo nesnesi de kaydedilir; okunan/kaydedilen profildeki tempo sonraki masaustu_tikla/masaustu_tus islemlerinde otomatik kullanilir", S({"islem": STR, "oyun": STR, "emulator": STR, "tuslar": STR, "strateji": STR, "notlar": STR, "tempo": {"type": "object", "description": "Oyuna uygun dogal tempo: min_bekleme_ms (200-5000), max_bekleme_ms (300-10000), sapma_px (0-8), mola_adim (5-200), mola_sn (1-60), not (kisa aciklama). Sinir disi degerler kirpilir."}}, ["islem"]), False, False),
  "ekrani_incele": ("ic", "ekrani_incele", "Ekrani GORUR: masaustu (veya kaynak=tarayici) ekran goruntusunu alir ya da /tmp/voltran-ekran/ altindaki bir goruntuyu gorsel modele sorar ve Turkce metin aciklama doner (pencereler, dugmeler, 1920x1080 uzerinde yaklasik x/y koordinatlari, oyun tahtasi). Model degistirmek gerekmez; salt-okunur, onaysiz", S({"soru": STR, "dosya_yolu": STR, "kaynak": STR}), False, False),
 }
 
@@ -306,6 +306,15 @@ VOLTRAN ENVANTERI (kendini anlatirken buna dayan, abartma, uydurma):
   3) Ogrendigin tuslari, kurallari ve stratejiyi oyun_profili(islem="kaydet", ...)
      ile kaydet; ANCAK bundan sonra masaustu_* veya tarayici_* ile oynamaya basla.
   4) Oyun icinde magaza, dukkan, bakiye yukleme veya parali ekranlara ASLA girme.
+  5) INSAN TEMPOSU: Oyunlari sakin insan temposunda oyna (masaustu_tikla ve
+     masaustu_tus varsayilan insan_temposu=True); hizli robotik dongulerden kacin,
+     turlar arasinda dogal molalar ver; sert odeme engeline yine uy.
+  6) OYUNA GORE TEMPO: Ogrenme asamasinda (web_ara + oyun_profili) oyunun turunu ve
+     hizini degerlendir (orn. cevrimdisi bulmaca, sira tabanli oyun, yavas cevrimici
+     strateji) ve tuslar/strateji ile birlikte oyuna uygun dogal bir tempo profilini
+     oyun_profili(islem="kaydet", tempo={min_bekleme_ms, max_bekleme_ms, sapma_px,
+     mola_adim, mola_sn, not}) ile kaydet; sonra bu ogrenilen tempoyla oyna.
+     Profil okundugunda veya kaydedildiginde tempo otomatik etkinlesir.
 - GORSEL EKRAN OKUMA: Bir masaustu penceresini, Genymotion/emulator veya oyun
   ekranini GORMEN gerektiginde (orn. 2048 tahtasini okumak, tiklanacak dugmeyi
   bulmak, ekranda ne oldugunu anlamak) ekrani_incele(soru=...) aracini cagir.

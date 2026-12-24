@@ -5,6 +5,7 @@
 - Sert finansal/ücretli işlem engeli (asla para/ödeme/satın alma yapmaz)
 - Dengeli, sıkmayan onay süzgeci (normal tıklama/yazma onaysız; hesap silme/kayıt/API anahtarı/şifre onaylı)
 - Emülatör destekli oyun öğrenme profilleri (oyun_profili)
+- Doğal insan temposu (insan_temposu) ve oyuna özel öğrenilen tempo
 """
 import atexit
 import ctypes
@@ -725,6 +726,200 @@ def _tus_keycode(x11, dpy, ad):
     return kc
 
 
+# ============================================================
+# 4b) DOGAL INSAN TEMPOSU (insan_temposu, varsayilan True)
+# Kucuk koordinat sapmasi, yumusak fare yolu, dogal basili tutma ve
+# ardisik masaustu islemleri arasinda dogal bekleme. Oyuna ozel tempo
+# oyun_profili ile ogrenilip kaydedilir ve _AKTIF_TEMPO'ya yuklenir.
+# insan_temposu=False: eski davranis (tam koordinat, aninda).
+# ============================================================
+import math
+import random
+
+_TEMPO_SINIRLARI = {
+    # alan: (alt, ust, varsayilan)
+    "min_bekleme_ms": (200, 5000, 350),
+    "max_bekleme_ms": (300, 10000, 1100),
+    "sapma_px": (0, 8, 4),
+    "mola_adim": (5, 200, 25),
+    "mola_sn": (1, 60, 4),
+}
+_VARSAYILAN_TEMPO = {k: v[2] for k, v in _TEMPO_SINIRLARI.items()}
+_VARSAYILAN_TEMPO["not"] = "standart dogal insan temposu"
+_AKTIF_TEMPO = dict(_VARSAYILAN_TEMPO)
+_AKTIF_TEMPO_KAYNAK = "varsayilan"
+_TEMPO_DURUM = {"son_eylem": None, "adim": 0}
+_TEMPO_LOCK = threading.Lock()
+
+
+def _tempo_normalize(tempo, taban=None):
+    """tempo sozlugunu (veya JSON metnini) guvenli sinirlara kirpar."""
+    if isinstance(tempo, str):
+        try:
+            tempo = json.loads(tempo)
+        except Exception:
+            raise ValueError("tempo gecerli bir JSON nesnesi olmali")
+    if not isinstance(tempo, dict):
+        raise ValueError("tempo bir nesne (sozluk) olmali")
+    sonuc = dict(taban) if taban else dict(_VARSAYILAN_TEMPO)
+    for alan, (alt, ust, _v) in _TEMPO_SINIRLARI.items():
+        if tempo.get(alan) is None:
+            continue
+        try:
+            deger = int(round(float(tempo[alan])))
+        except (TypeError, ValueError):
+            raise ValueError(f"tempo.{alan} sayi olmali")
+        sonuc[alan] = max(alt, min(ust, deger))
+    if sonuc["max_bekleme_ms"] < sonuc["min_bekleme_ms"]:
+        sonuc["max_bekleme_ms"] = min(10000, max(300, sonuc["min_bekleme_ms"]))
+        if sonuc["max_bekleme_ms"] < sonuc["min_bekleme_ms"]:
+            sonuc["min_bekleme_ms"] = sonuc["max_bekleme_ms"]
+    if "not" in tempo and tempo.get("not") is not None:
+        sonuc["not"] = str(tempo.get("not")).strip()[:200]
+    elif not taban:
+        sonuc["not"] = ""
+    return sonuc
+
+
+def _aktif_tempo_ayarla(tempo, kaynak=""):
+    global _AKTIF_TEMPO, _AKTIF_TEMPO_KAYNAK
+    with _TEMPO_LOCK:
+        if tempo:
+            _AKTIF_TEMPO = _tempo_normalize(tempo)
+            _AKTIF_TEMPO_KAYNAK = kaynak or "oyun"
+        else:
+            _AKTIF_TEMPO = dict(_VARSAYILAN_TEMPO)
+            _AKTIF_TEMPO_KAYNAK = "varsayilan"
+        _TEMPO_DURUM["adim"] = 0
+        return dict(_AKTIF_TEMPO)
+
+
+def aktif_tempo():
+    with _TEMPO_LOCK:
+        t = dict(_AKTIF_TEMPO)
+    t["kaynak"] = _AKTIF_TEMPO_KAYNAK
+    return t
+
+
+def _insan_temposu_mu(args):
+    v = (args or {}).get("insan_temposu", True)
+    if v is None:
+        return True
+    if isinstance(v, str):
+        return v.strip().lower() not in ("false", "0", "hayir", "hayır", "no", "off", "")
+    return bool(v)
+
+
+def _insan_koordinat(x, y, w, h, sapma=None):
+    """Hedefe kucuk dogal sapma ekler: [-sapma, sapma] px, ekran icinde kalir."""
+    if sapma is None:
+        sapma = aktif_tempo().get("sapma_px", 4)
+    sapma = max(0, min(8, int(sapma)))
+    x, y = int(x), int(y)
+    if sapma > 0:
+        dx = int(round(random.gauss(0, sapma / 2.0)))
+        dy = int(round(random.gauss(0, sapma / 2.0)))
+        dx = max(-sapma, min(sapma, dx))
+        dy = max(-sapma, min(sapma, dy))
+        x += dx
+        y += dy
+    x = max(0, min(int(w) - 1, x))
+    y = max(0, min(int(h) - 1, y))
+    return x, y
+
+
+def _insan_fare_yolu(x0, y0, tx, ty, w, h, adim=None):
+    """(x0,y0) -> (tx,ty) arasi 6-12 noktali, yumusak (ease-in-out) ve hafif
+    egri bir fare yolu uretir. Son nokta tam olarak (tx, ty)'dir."""
+    x0, y0, tx, ty = float(x0), float(y0), int(tx), int(ty)
+    n = int(adim) if adim else random.randint(6, 12)
+    n = max(6, min(12, n))
+    dx, dy = tx - x0, ty - y0
+    mesafe = math.hypot(dx, dy)
+    if mesafe > 1:
+        nx, ny = -dy / mesafe, dx / mesafe
+    else:
+        nx, ny = 0.0, 0.0
+    egri = random.uniform(-1, 1) * min(40.0, mesafe * 0.08)
+    yol = []
+    for i in range(1, n + 1):
+        t = i / n
+        e = t * t * (3 - 2 * t)  # smoothstep
+        sap = math.sin(math.pi * t) * egri
+        px = x0 + dx * e + nx * sap
+        py = y0 + dy * e + ny * sap
+        ix = max(0, min(int(w) - 1, int(round(px))))
+        iy = max(0, min(int(h) - 1, int(round(py))))
+        yol.append((ix, iy))
+    yol[-1] = (max(0, min(int(w) - 1, tx)), max(0, min(int(h) - 1, ty)))
+    return yol
+
+
+def _imlec_konumu(x11, dpy, w, h, tx, ty):
+    """Gecerli imlec konumunu XQueryPointer ile okur; olmazsa hedefe yakin bir baslangic."""
+    try:
+        x11.XQueryPointer.restype = ctypes.c_int
+        x11.XQueryPointer.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_uint),
+        ]
+        x11.XDefaultRootWindow.restype = ctypes.c_void_p
+        x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        kok = x11.XDefaultRootWindow(dpy)
+        kok_r, cocuk_r = ctypes.c_void_p(), ctypes.c_void_p()
+        kx, ky, px, py, maske = (ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_uint())
+        ok = x11.XQueryPointer(dpy, kok, ctypes.byref(kok_r), ctypes.byref(cocuk_r),
+                               ctypes.byref(kx), ctypes.byref(ky), ctypes.byref(px), ctypes.byref(py),
+                               ctypes.byref(maske))
+        if ok:
+            return max(0, min(w - 1, kx.value)), max(0, min(h - 1, ky.value))
+    except Exception:
+        pass
+    ox = tx + random.choice((-1, 1)) * random.randint(40, 120)
+    oy = ty + random.choice((-1, 1)) * random.randint(30, 90)
+    return max(0, min(w - 1, ox)), max(0, min(h - 1, oy))
+
+
+def _tempo_bekle():
+    """Ardisik masaustu islemleri arasinda dogal asgari bekleme uygular;
+    her mola_adim islemde bir daha uzun dogal mola verir. Beklenen saniyeyi doner."""
+    t = aktif_tempo()
+    simdi = time.monotonic()
+    with _TEMPO_LOCK:
+        son = _TEMPO_DURUM["son_eylem"]
+        _TEMPO_DURUM["adim"] += 1
+        adim = _TEMPO_DURUM["adim"]
+    hedef = random.uniform(t["min_bekleme_ms"], t["max_bekleme_ms"]) / 1000.0
+    bekle = 0.0
+    if son is not None:
+        bekle = max(0.0, hedef - (simdi - son))
+    if adim > 1 and t["mola_adim"] > 0 and (adim - 1) % t["mola_adim"] == 0:
+        bekle += t["mola_sn"] * random.uniform(0.8, 1.2)
+    if bekle > 0:
+        time.sleep(bekle)
+    return bekle
+
+
+def _tempo_eylem_bitti():
+    with _TEMPO_LOCK:
+        _TEMPO_DURUM["son_eylem"] = time.monotonic()
+
+
+def _insan_fare_git(x11, xtst, dpy, w, h, tx, ty):
+    x0, y0 = _imlec_konumu(x11, dpy, w, h, tx, ty)
+    yol = _insan_fare_yolu(x0, y0, tx, ty, w, h)
+    toplam = random.uniform(0.08, 0.20)
+    for px, py in yol:
+        xtst.XTestFakeMotionEvent(dpy, -1, int(px), int(py), 0)
+        x11.XFlush(dpy)
+        time.sleep(toplam / len(yol))
+    return len(yol)
+
+
+
 def tool_masaustu_ekran(args):
     """Masaüstü ekran görüntüsünü /tmp/voltran-ekran/masaustu-*.png dosyasına kaydeder."""
     _x11_ortam_hazirla()
@@ -762,18 +957,34 @@ def tool_masaustu_tikla(args):
     try:
         if x < 0 or y < 0 or x >= w or y >= h:
             raise ValueError(f"koordinat ekran sınırları dışında: ({x}, {y}), ekran {w}x{h}")
-        xtst.XTestFakeMotionEvent(dpy, -1, x, y, 0)
-        x11.XFlush(dpy)
+        insan = _insan_temposu_mu(args)
+        hx, hy = x, y
+        yol_nokta = 0
+        bekleme = 0.0
+        if insan:
+            bekleme = _tempo_bekle()
+            hx, hy = _insan_koordinat(x, y, w, h)
+            yol_nokta = _insan_fare_git(x11, xtst, dpy, w, h, hx, hy)
+        else:
+            xtst.XTestFakeMotionEvent(dpy, -1, x, y, 0)
+            x11.XFlush(dpy)
         tekrar = 2 if cift else 1
-        for _ in range(tekrar):
+        for i in range(tekrar):
             xtst.XTestFakeButtonEvent(dpy, dugme, 1, 0)
             x11.XFlush(dpy)
-            time.sleep(0.03)
+            time.sleep(random.uniform(0.045, 0.110) if insan else 0.03)
             xtst.XTestFakeButtonEvent(dpy, dugme, 0, 0)
             x11.XFlush(dpy)
-            if cift:
-                time.sleep(0.06)
-        return {"ok": True, "x": x, "y": y, "dugme": dugme_ad, "cift": cift, "ekran": f"{w}x{h}"}
+            if cift and i == 0:
+                time.sleep(random.uniform(0.07, 0.14) if insan else 0.06)
+        if insan:
+            _tempo_eylem_bitti()
+        sonuc = {"ok": True, "x": x, "y": y, "dugme": dugme_ad, "cift": cift, "ekran": f"{w}x{h}",
+                 "insan_temposu": insan}
+        if insan:
+            sonuc.update({"tiklanan_x": hx, "tiklanan_y": hy, "fare_yolu_nokta": yol_nokta,
+                          "bekleme_ms": int(bekleme * 1000), "tempo": aktif_tempo()})
+        return sonuc
     finally:
         x11.XCloseDisplay(dpy)
 
@@ -797,6 +1008,15 @@ def tool_masaustu_tus(args):
         if yasak_g:
             raise ValueError(f"SERT ENGEL (finansal/ücretli işlem): {sebep_g}")
 
+    insan = _insan_temposu_mu(args)
+    bekleme = _tempo_bekle() if insan else 0.0
+
+    def _basili():
+        return random.uniform(0.035, 0.085) if insan else None
+
+    def _ara():
+        return random.uniform(0.055, 0.140) if insan else None
+
     x11, xtst, dpy, _, _ = _x11_ac()
     try:
         yapilan = []
@@ -806,18 +1026,20 @@ def tool_masaustu_tus(args):
             for kc in kcler:
                 xtst.XTestFakeKeyEvent(dpy, kc, 1, 0)
                 x11.XFlush(dpy)
-                time.sleep(0.02)
+                time.sleep(_ara() if insan else 0.02)
+            if insan:
+                time.sleep(_basili())
             for kc in reversed(kcler):
                 xtst.XTestFakeKeyEvent(dpy, kc, 0, 0)
                 x11.XFlush(dpy)
-                time.sleep(0.02)
+                time.sleep(_ara() if insan else 0.02)
             yapilan.append(f"kisayol:{'+'.join(parcalar)}")
 
         if tus:
             kc = _tus_keycode(x11, dpy, tus)
             xtst.XTestFakeKeyEvent(dpy, kc, 1, 0)
             x11.XFlush(dpy)
-            time.sleep(0.03)
+            time.sleep(_basili() if insan else 0.03)
             xtst.XTestFakeKeyEvent(dpy, kc, 0, 0)
             x11.XFlush(dpy)
             yapilan.append(f"tus:{tus}")
@@ -841,14 +1063,22 @@ def tool_masaustu_tus(args):
                 if need_shift:
                     xtst.XTestFakeKeyEvent(dpy, shift_kc, 1, 0)
                 xtst.XTestFakeKeyEvent(dpy, kc, 1, 0)
+                if insan:
+                    x11.XFlush(dpy)
+                    time.sleep(_basili())
                 xtst.XTestFakeKeyEvent(dpy, kc, 0, 0)
                 if need_shift:
                     xtst.XTestFakeKeyEvent(dpy, shift_kc, 0, 0)
                 x11.XFlush(dpy)
-                time.sleep(0.015)
+                time.sleep(_ara() if insan else 0.015)
             yapilan.append(f"metin:{len(metin[:300])} karakter")
 
-        return {"ok": True, "yapilan": yapilan}
+        if insan:
+            _tempo_eylem_bitti()
+        sonuc = {"ok": True, "yapilan": yapilan, "insan_temposu": insan}
+        if insan:
+            sonuc.update({"bekleme_ms": int(bekleme * 1000), "tempo": aktif_tempo()})
+        return sonuc
     finally:
         x11.XCloseDisplay(dpy)
 
@@ -906,6 +1136,12 @@ def tool_oyun_profili(args, oyun_dir=None):
                 "kaydet için 'emulator' tipi gerekli (örn. RetroArch, Dolphin, PCSX2, PPSSPP, MAME, Wine, tarayici, native)"
             )
         yol = _oyun_dosya_yolu(oyun, emulator, oyun_dir=dizin)
+        eski = {}
+        if yol.exists():
+            try:
+                eski = json.loads(yol.read_text(encoding="utf-8"))
+            except Exception:
+                eski = {}
         kayit = {
             "oyun": oyun,
             "emulator": emulator,
@@ -914,8 +1150,13 @@ def tool_oyun_profili(args, oyun_dir=None):
             "notlar": str(args.get("notlar") or "").strip(),
             "guncellendi": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
+        if args.get("tempo") not in (None, "", {}):
+            kayit["tempo"] = _tempo_normalize(args.get("tempo"))
+        elif isinstance(eski, dict) and isinstance(eski.get("tempo"), dict):
+            kayit["tempo"] = _tempo_normalize(eski["tempo"])
         yol.write_text(json.dumps(kayit, ensure_ascii=False, indent=2), encoding="utf-8")
-        return {"ok": True, "islem": "kaydet", "dosya": yol.name, "profil": kayit}
+        tempo = _aktif_tempo_ayarla(kayit.get("tempo"), kaynak=f"{oyun} ({emulator})")
+        return {"ok": True, "islem": "kaydet", "dosya": yol.name, "profil": kayit, "aktif_tempo": tempo}
 
     if islem == "oku":
         if not oyun:
@@ -924,7 +1165,8 @@ def tool_oyun_profili(args, oyun_dir=None):
             yol = _oyun_dosya_yolu(oyun, emulator, oyun_dir=dizin)
             if yol.exists():
                 veri = json.loads(yol.read_text(encoding="utf-8"))
-                return {"ok": True, "bulundu": True, "profil": veri}
+                tempo = _aktif_tempo_ayarla(veri.get("tempo"), kaynak=f"{veri.get('oyun', oyun)} ({veri.get('emulator', emulator)})")
+                return {"ok": True, "bulundu": True, "profil": veri, "aktif_tempo": tempo}
             return {
                 "ok": True, "bulundu": False,
                 "mesaj": f"'{oyun}' ({emulator}) için kayıtlı profil yok. Önce web_ara ile '{oyun} {emulator} controls keybindings guide' ara ve oyun_profili ile kaydet.",
@@ -937,7 +1179,9 @@ def tool_oyun_profili(args, oyun_dir=None):
             except Exception:
                 continue
         if eslesen:
-            return {"ok": True, "bulundu": True, "profiller": eslesen}
+            sec = eslesen[0]
+            tempo = _aktif_tempo_ayarla(sec.get("tempo"), kaynak=f"{sec.get('oyun', oyun)} ({sec.get('emulator', '')})")
+            return {"ok": True, "bulundu": True, "profiller": eslesen, "aktif_tempo": tempo}
         return {
             "ok": True, "bulundu": False,
             "mesaj": f"'{oyun}' için kayıtlı profil yok. Emülatör tipini belirleyip web_ara ile ara ve oyun_profili ile kaydet.",

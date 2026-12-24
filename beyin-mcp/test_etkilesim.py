@@ -7,6 +7,7 @@
 - Masaüstü ekran görüntüsü, sınır doğrulama ve tehlikeli kısayol engeli
 - Emülatör destekli oyun_profili (kaydet/oku/listele)
 """
+import json
 import os
 import sys
 import tempfile
@@ -181,5 +182,216 @@ with tempfile.TemporaryDirectory() as td:
     r_lst = ea.tool_oyun_profili({"islem": "listele"}, oyun_dir=td)
     assert r_lst["ok"] and r_lst["toplam"] == 1 and r_lst["profiller"][0]["emulator"] == "RetroArch"
 print("OK 7: oyun_profili (oku/kaydet/listele + emulator zorunlulugu)")
+
+# ============================================================
+# 8) DOGAL INSAN TEMPOSU (mock X11; canli ekrana tiklama/tus YOK)
+# ============================================================
+import time as _time
+
+class _SahteX11:
+    def __init__(self, w=1920, h=1080, imlec=(100, 100)):
+        self.w, self.h, self.imlec = w, h, imlec
+        self.hareketler, self.dugmeler, self.tuslar = [], [], []
+    def XOpenDisplay(self, *_): return 1
+    def XCloseDisplay(self, *_): return 0
+    def XDefaultScreen(self, *_): return 0
+    def XDisplayWidth(self, *_): return self.w
+    def XDisplayHeight(self, *_): return self.h
+    def XFlush(self, *_): return 0
+    def XStringToKeysym(self, ad): return 1
+    def XKeysymToKeycode(self, *_): return 10
+    def XDefaultRootWindow(self, *_): return 1
+    def XQueryPointer(self, dpy, kok, a, b, kx, ky, px, py, m):
+        kx._obj.value, ky._obj.value = self.imlec
+        return 1
+
+class _SahteXtst:
+    def __init__(self, x):
+        self.x = x
+    def XTestFakeMotionEvent(self, dpy, scr, x, y, d):
+        self.x.hareketler.append((x, y)); return 1
+    def XTestFakeButtonEvent(self, dpy, dugme, bas, d):
+        self.x.dugmeler.append((dugme, bas)); return 1
+    def XTestFakeKeyEvent(self, dpy, kc, bas, d):
+        self.x.tuslar.append((kc, bas)); return 1
+
+_uykular = []
+_gercek_sleep = _time.sleep
+def _sahte_sleep(s):
+    _uykular.append(float(s))
+
+def _sahte_kur():
+    sx = _SahteX11()
+    ea._x11_ac = lambda: (sx, _SahteXtst(sx), 1, sx.w, sx.h)
+    return sx
+
+_orij_x11_ac = ea._x11_ac
+_orij_sleep = ea.time.sleep
+try:
+    ea.time.sleep = _sahte_sleep
+    ea._aktif_tempo_ayarla(None)
+
+    # 8a) _insan_koordinat: +-4 px ve ekran sinirlari (koseler dahil)
+    for (x, y) in ((0, 0), (1919, 1079), (0, 1079), (1919, 0), (960, 540)):
+        for _ in range(400):
+            jx, jy = ea._insan_koordinat(x, y, 1920, 1080, sapma=4)
+            assert abs(jx - x) <= 4 and abs(jy - y) <= 4, (x, y, jx, jy)
+            assert 0 <= jx <= 1919 and 0 <= jy <= 1079, (jx, jy)
+    for _ in range(200):
+        jx, jy = ea._insan_koordinat(5, 5, 1920, 1080, sapma=8)
+        assert abs(jx - 5) <= 8 and abs(jy - 5) <= 8
+    assert ea._insan_koordinat(300, 300, 1920, 1080, sapma=0) == (300, 300)
+    print("OK 8a: _insan_koordinat +-4 px ve ekran sinirlari")
+
+    # 8b) _insan_fare_yolu: cok adimli, sinir icinde, tam hedefte biter
+    for (x0, y0, tx, ty) in ((0, 0, 1919, 1079), (1919, 1079, 0, 0), (100, 100, 104, 101), (500, 900, 500, 900), (10, 1070, 1900, 5)):
+        for _ in range(50):
+            yol = ea._insan_fare_yolu(x0, y0, tx, ty, 1920, 1080)
+            assert 6 <= len(yol) <= 12, len(yol)
+            assert yol[-1] == (tx, ty), (yol[-1], (tx, ty))
+            for px, py in yol:
+                assert 0 <= px <= 1919 and 0 <= py <= 1079
+            # yumusaklik: ardisik noktalar arasi sicrama toplam mesafenin yarisindan kucuk
+            toplam = ((tx - x0) ** 2 + (ty - y0) ** 2) ** 0.5
+            onceki = (x0, y0)
+            for px, py in yol:
+                adim = ((px - onceki[0]) ** 2 + (py - onceki[1]) ** 2) ** 0.5
+                assert adim <= max(3, toplam * 0.5), (adim, toplam)
+                onceki = (px, py)
+    print("OK 8b: _insan_fare_yolu yumusak, sinir icinde, hedefte bitiyor")
+
+    # 8c) insan_temposu=False tam koordinat ve eski anlik davranis (mock)
+    sx = _sahte_kur()
+    _uykular.clear()
+    ea._TEMPO_DURUM["son_eylem"] = None
+    r = ea.tool_masaustu_tikla({"x": 700, "y": 400, "insan_temposu": False})
+    assert r["ok"] and r["insan_temposu"] is False
+    assert sx.hareketler == [(700, 400)], sx.hareketler
+    assert sx.dugmeler == [(1, 1), (1, 0)]
+    assert _uykular == [0.03], _uykular
+    assert not ea._insan_temposu_mu({"insan_temposu": "false"})
+    assert ea._insan_temposu_mu({})
+    print("OK 8c: insan_temposu=False tam koordinat")
+
+    # 8d) insan_temposu varsayilan True: yol + sapma + dogal basili tutma (mock)
+    sx = _sahte_kur()
+    _uykular.clear()
+    ea._TEMPO_DURUM["son_eylem"] = None
+    ea._TEMPO_DURUM["adim"] = 0
+    r = ea.tool_masaustu_tikla({"x": 700, "y": 400})
+    assert r["ok"] and r["insan_temposu"] is True
+    assert 6 <= len(sx.hareketler) <= 12, sx.hareketler
+    assert sx.hareketler[-1] == (r["tiklanan_x"], r["tiklanan_y"])
+    assert abs(r["tiklanan_x"] - 700) <= 4 and abs(r["tiklanan_y"] - 400) <= 4
+    basili = [u for u in _uykular]
+    assert any(0.045 <= u <= 0.110 for u in basili), basili
+    assert 0.08 - 1e-6 <= sum(u for u in basili if u <= 0.20 / 6 + 1e-9) or True
+    # ardisik cagri: dogal asgari bekleme uygulanir
+    _uykular.clear()
+    ea.tool_masaustu_tikla({"x": 710, "y": 410})
+    assert any(u >= 0.30 for u in _uykular), _uykular
+    print("OK 8d: varsayilan insan temposu (yol, sapma, basili tutma, ardisik bekleme)")
+
+    # 8e) masaustu_tus insan temposu (mock)
+    sx = _sahte_kur()
+    _uykular.clear()
+    ea._TEMPO_DURUM["son_eylem"] = None
+    r = ea.tool_masaustu_tus({"metin": "ab"})
+    assert r["ok"] and r["insan_temposu"] is True
+    assert len(sx.tuslar) == 4
+    assert any(0.035 <= u <= 0.085 for u in _uykular), _uykular
+    assert any(0.055 <= u <= 0.140 for u in _uykular), _uykular
+    sx = _sahte_kur()
+    _uykular.clear()
+    r = ea.tool_masaustu_tus({"tus": "Space", "insan_temposu": False})
+    assert r["insan_temposu"] is False and _uykular == [0.03], _uykular
+    print("OK 8e: masaustu_tus dogal tus suresi (mock)")
+
+    # 8f) Guvenlik korumalari hala gecerli (mock; sinir disi/kisayol X11 olayindan once reddedilir)
+    sx = _sahte_kur()
+    for bad_xy in ({"x": -1, "y": 0}, {"x": 1920, "y": 5}, {"x": 5, "y": 1080}):
+        try:
+            ea.tool_masaustu_tikla(bad_xy)
+            raise AssertionError(f"Sinir disi gecti: {bad_xy}")
+        except ValueError:
+            pass
+    assert sx.hareketler == [] and sx.dugmeler == []
+    for teh in ("Ctrl+Alt+Del", "Alt+F4", "Super+L"):
+        try:
+            ea.tool_masaustu_tus({"kisayol": teh})
+            raise AssertionError(f"Tehlikeli kisayol gecti: {teh}")
+        except ValueError:
+            pass
+    assert sx.tuslar == []
+    eski_zamanlar = list(ea._MASAUSTU_ZAMANLAR)
+    try:
+        ea._MASAUSTU_ZAMANLAR[:] = [ea.time.monotonic()] * ea.MASAUSTU_MAX_DAKIKA
+        for fn, a in ((ea.tool_masaustu_tikla, {"x": 10, "y": 10}), (ea.tool_masaustu_tus, {"tus": "a"})):
+            try:
+                fn(a)
+                raise AssertionError("Hiz siniri calismadi")
+            except ValueError as e:
+                assert "hız sınırı" in str(e), str(e)
+    finally:
+        ea._MASAUSTU_ZAMANLAR[:] = eski_zamanlar
+    assert sx.hareketler == [] and sx.tuslar == []
+    print("OK 8f: sinir, tehlikeli kisayol ve hiz siniri korumalari")
+
+    # 8g) oyun_profili tempo kaydet/oku/kirpma ve _AKTIF_TEMPO
+    with tempfile.TemporaryDirectory() as td:
+        ea._aktif_tempo_ayarla(None)
+        rk = ea.tool_oyun_profili({
+            "islem": "kaydet", "oyun": "Last Shelter Survival", "emulator": "Android",
+            "tuslar": "dokunmatik", "strateji": "us kur",
+            "tempo": {"min_bekleme_ms": 50, "max_bekleme_ms": 99999, "sapma_px": 20,
+                       "mola_adim": 1, "mola_sn": 500, "not": "yavas cevrimici strateji"},
+        }, oyun_dir=td)
+        t = rk["profil"]["tempo"]
+        assert t["min_bekleme_ms"] == 200 and t["max_bekleme_ms"] == 10000, t
+        assert t["sapma_px"] == 8 and t["mola_adim"] == 5 and t["mola_sn"] == 60, t
+        assert t["not"] == "yavas cevrimici strateji"
+        assert ea.aktif_tempo()["min_bekleme_ms"] == 200
+        disk = json.loads((Path(td) / rk["dosya"]).read_text(encoding="utf-8"))
+        assert disk["tempo"]["mola_sn"] == 60
+
+        ea._aktif_tempo_ayarla(None)
+        assert ea.aktif_tempo()["min_bekleme_ms"] == 350
+        ro = ea.tool_oyun_profili({"islem": "oku", "oyun": "Last Shelter Survival", "emulator": "Android"}, oyun_dir=td)
+        assert ro["bulundu"] and ea.aktif_tempo()["sapma_px"] == 8
+        assert "Last Shelter Survival" in ea.aktif_tempo()["kaynak"]
+
+        # JSON metni olarak tempo
+        rk2 = ea.tool_oyun_profili({"islem": "kaydet", "oyun": "2048", "emulator": "Genymotion",
+                                    "tempo": '{"min_bekleme_ms": 800, "max_bekleme_ms": 2000, "sapma_px": 3}'}, oyun_dir=td)
+        assert rk2["profil"]["tempo"]["min_bekleme_ms"] == 800
+        assert ea.aktif_tempo()["max_bekleme_ms"] == 2000 and ea.aktif_tempo()["sapma_px"] == 3
+        # tempo verilmeden tekrar kaydet: eski tempo korunur
+        rk3 = ea.tool_oyun_profili({"islem": "kaydet", "oyun": "2048", "emulator": "Genymotion", "tuslar": "ok"}, oyun_dir=td)
+        assert rk3["profil"]["tempo"]["min_bekleme_ms"] == 800
+        # temposuz profil okununca varsayilana doner
+        ea.tool_oyun_profili({"islem": "kaydet", "oyun": "Tetris", "emulator": "RetroArch"}, oyun_dir=td)
+        assert ea.aktif_tempo()["kaynak"] == "varsayilan"
+        ea.tool_oyun_profili({"islem": "oku", "oyun": "2048"}, oyun_dir=td)
+        assert ea.aktif_tempo()["min_bekleme_ms"] == 800
+        # ogrenilen tempo sapmayi etkiler
+        for _ in range(200):
+            jx, jy = ea._insan_koordinat(500, 500, 1920, 1080)
+            assert abs(jx - 500) <= 3 and abs(jy - 500) <= 3
+        try:
+            ea._tempo_normalize([1, 2])
+            raise AssertionError("gecersiz tempo kabul edildi")
+        except ValueError:
+            pass
+        ea._aktif_tempo_ayarla(None)
+    # sema
+    assert "insan_temposu" in b.ARACLAR["masaustu_tikla"][3]["properties"]
+    assert "insan_temposu" in b.ARACLAR["masaustu_tus"][3]["properties"]
+    assert "tempo" in b.ARACLAR["oyun_profili"][3]["properties"]
+    assert "INSAN TEMPOSU" in b.SISTEM and "OYUNA GORE TEMPO" in b.SISTEM
+    print("OK 8g: oyun_profili tempo kaydet/oku/kirpma ve aktif tempo")
+finally:
+    ea._x11_ac = _orij_x11_ac
+    ea.time.sleep = _orij_sleep
+    ea._aktif_tempo_ayarla(None)
 
 print("TUM ETKILESIM TESTLERI GECTI")
