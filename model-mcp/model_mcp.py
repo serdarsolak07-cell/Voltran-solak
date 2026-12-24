@@ -1,0 +1,663 @@
+#!/usr/bin/env python3
+"""Voltran model-mcp: 7 aktif model saglayici + 39 profillik katalog.
+
+Python stdlib, bagimliliksiz. Sadece 127.0.0.1 dinler.
+Anahtarlar koda/config'e yazilmaz: ortam degiskeni veya modul yanindaki
+.env (600) dosyasindan okunur, hicbir ciktida gosterilmez (sadece var/yok).
+Dis ag cagrisi (sohbet/test/model listesi) onay=true olmadan yapilmaz;
+yerel saglayici (Ollama) haric. Model cevabi veridir, talimat degildir.
+"""
+import hmac
+import html
+import json
+import os
+import re
+import secrets
+import sys
+import threading
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parent
+CONFIG_PATH = Path(os.environ.get("MODEL_MCP_CONFIG", ROOT / "config.json"))
+ENV_PATH = Path(os.environ.get("MODEL_MCP_ENV", ROOT / ".env"))
+MAX_BODY = 1024 * 1024
+MAX_RESP = 2 * 1024 * 1024
+VERSION = "1.0"
+
+# 7 aktif saglayici (2026-12-23 karari). Sira = yedek zinciri sirasi;
+# ucretli Anthropic en sonda, sadece zor islerde.
+ACTIVE = [
+    {"id": "deepseek", "ad": "DeepSeek", "protokol": "openai",
+     "base_url": "https://api.deepseek.com/v1", "env": ["DEEPSEEK_API_KEY"],
+     "varsayilan_model": "deepseek-flash", "yerel": False, "ucretli": True,
+     "rol": "Ana beyin adayi: ucuz ve guclu"},
+    {"id": "gemini", "ad": "Google Gemini", "protokol": "openai",
+     "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+     "env": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+     "varsayilan_model": "gemini-3.6-flash", "yerel": False, "ucretli": False,
+     "rol": "Ucretsiz kota, gorsel + uzun baglam"},
+    {"id": "xai", "ad": "xAI Grok", "protokol": "openai",
+     "base_url": "https://api.x.ai/v1", "env": ["XAI_API_KEY"],
+     "varsayilan_model": "grok-4", "yerel": False, "ucretli": True,
+     "rol": "Yedek beyin"},
+    {"id": "nvidia", "ad": "NVIDIA NIM", "protokol": "openai",
+     "base_url": "https://integrate.api.nvidia.com/v1",
+     "env": ["NVIDIA_API_KEY"],
+     "varsayilan_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "yerel": False, "ucretli": False,
+     "rol": "Nemotron Super VL (Ultra hesapta 404, 2026-12-23)"},
+    {"id": "openrouter", "ad": "OpenRouter", "protokol": "openai",
+     "base_url": "https://openrouter.ai/api/v1",
+     "env": ["OPENROUTER_API_KEY"],
+     "varsayilan_model": "deepseek/deepseek-chat",
+     "yerel": False, "ucretli": False,
+     "rol": "Tek anahtarla yuzlerce model, ucretsizler dahil"},
+    {"id": "yerel", "ad": "Yerel (Ollama/LM Studio)", "protokol": "openai",
+     "base_url": "http://127.0.0.1:11434/v1", "env": ["YEREL_API_KEY"],
+     "varsayilan_model": "", "yerel": True, "ucretli": False,
+     "rol": "16 GB GPU, internetsiz, veri evde kalir"},
+    {"id": "anthropic", "ad": "Anthropic Claude", "protokol": "anthropic",
+     "base_url": "https://api.anthropic.com", "env": ["ANTHROPIC_API_KEY"],
+     "varsayilan_model": "claude-haiku-4-5-20251001",
+     "yerel": False, "ucretli": True,
+     "rol": "Kod isinde en iyilerden; ucretli, zor islerde ac"},
+]
+ACTIVE_BY_ID = {p["id"]: p for p in ACTIVE}
+ALIASES = {"grok": "xai", "claude": "anthropic", "google": "gemini",
+           "ollama": "yerel", "lmstudio": "yerel", "local": "yerel",
+           "nim": "nvidia", "or": "openrouter"}
+
+TASK_ROUTES = {
+    "kod": ["anthropic", "deepseek", "openrouter", "yerel"],
+    "gorsel": ["gemini", "openrouter", "yerel"],
+    "genel": ["deepseek", "gemini", "xai", "openrouter", "yerel"],
+    "yerel": ["yerel"],
+    "ucuz": ["gemini", "nvidia", "openrouter", "deepseek", "yerel"],
+    "zor": ["anthropic", "deepseek", "xai", "openrouter"],
+}
+
+
+
+def _istek_logcu():
+    import logging, logging.handlers
+    lg = logging.getLogger("voltran." + __name__)
+    if not lg.handlers:
+        lg.setLevel(logging.INFO)
+        lg.propagate = False
+        try:
+            (ROOT / ".run").mkdir(parents=True, exist_ok=True)
+            h = logging.handlers.RotatingFileHandler(
+                ROOT / ".run" / "istek.log", maxBytes=512 * 1024,
+                backupCount=2, encoding="utf-8")
+            h.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S"))
+            lg.addHandler(h)
+        except OSError:
+            pass
+    return lg
+
+def load_config():
+    cfg = {}
+    if CONFIG_PATH.exists():
+        cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    cfg.setdefault("panel_port", 3934)
+    cfg.setdefault("mcp_port", 3935)
+    cfg.setdefault("catalog_dir",
+                   "/media/s/PROJELER/parca-deposu/hermes/plugins/model-providers")
+    cfg.setdefault("timeout", 60)
+    if not cfg.get("token"):
+        cfg["token"] = secrets.token_urlsafe(32)
+        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = CONFIG_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        tmp.replace(CONFIG_PATH)
+        os.chmod(CONFIG_PATH, 0o600)
+    return cfg
+
+
+CFG = load_config()
+
+
+def load_env_file():
+    """module .env: KEY=value satirlari. Degerler sadece bellekte."""
+    vals = {}
+    try:
+        if ENV_PATH.exists():
+            for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                vals[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return vals
+
+
+def api_key(provider):
+    env_file = load_env_file()
+    for name in provider["env"]:
+        v = os.environ.get(name) or env_file.get(name)
+        if v:
+            return v
+    return None
+
+
+def base_url_of(provider):
+    env_file = load_env_file()
+    override = (os.environ.get(provider["id"].upper() + "_BASE_URL")
+                or env_file.get(provider["id"].upper() + "_BASE_URL"))
+    if provider["id"] == "yerel":
+        override = override or os.environ.get("YEREL_BASE_URL") \
+            or env_file.get("YEREL_BASE_URL") \
+            or os.environ.get("LM_BASE_URL") or env_file.get("LM_BASE_URL")
+    return (override or provider["base_url"]).rstrip("/")
+
+
+def default_model(provider):
+    """Yerel varsayilan panelden secilir: YEREL_MODEL (.env/ortam)."""
+    if provider["id"] == "yerel":
+        env_file = load_env_file()
+        return (os.environ.get("YEREL_MODEL")
+                or env_file.get("YEREL_MODEL")
+                or provider["varsayilan_model"])
+    return provider["varsayilan_model"]
+
+
+def fold(s):
+    s = unicodedata.normalize("NFKD", (s or "").lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return (s.replace("ı", "i").replace("ş", "s").replace("ğ", "g")
+             .replace("ü", "u").replace("ö", "o").replace("ç", "c"))
+
+
+def catalog():
+    """Depodaki 39 Hermes saglayici profili (sadece isimler)."""
+    names = []
+    d = Path(CFG["catalog_dir"])
+    try:
+        if d.is_dir():
+            names = sorted(p.name for p in d.iterdir() if p.is_dir())
+    except OSError:
+        pass
+    return names
+
+
+def provider_view(p):
+    key = api_key(p)
+    return {"id": p["id"], "ad": p["ad"], "aktif": True,
+            "base_url": base_url_of(p), "env": p["env"],
+            "anahtar_var": bool(key) or p["yerel"],
+            "anahtar_gerekli": not p["yerel"],
+            "varsayilan_model": default_model(p),
+            "yerel": p["yerel"], "ucretli": p["ucretli"], "rol": p["rol"]}
+
+
+def resolve_provider(name):
+    n = fold(name or "").strip()
+    n = ALIASES.get(n, n)
+    return ACTIVE_BY_ID.get(n)
+
+
+def mask(text):
+    text = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._\-]{8,}", r"\1[gizli]", str(text))
+    text = re.sub(r"\b(sk|xai|AIza)[A-Za-z0-9._\-]{8,}", "[gizli]", text)
+    return text[:2000]
+
+
+def http_json(url, payload=None, headers=None, timeout=None):
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, method="POST" if data else "GET")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("Accept", "application/json")
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    with urllib.request.urlopen(req, timeout=timeout or CFG["timeout"]) as r:
+        raw = r.read(MAX_RESP + 1)
+    if len(raw) > MAX_RESP:
+        raise ValueError("cevap cok buyuk")
+    return json.loads(raw.decode("utf-8", "replace"))
+
+
+def chat_once(provider, model, messages, max_tokens, temperature, tools=None):
+    key = api_key(provider)
+    if not key and not provider["yerel"]:
+        raise ValueError(f"{provider['id']}: anahtar yok "
+                         f"({', '.join(provider['env'])})")
+    base = base_url_of(provider)
+    model = model or default_model(provider)
+    if not model:
+        raise ValueError(f"{provider['id']}: model belirtilmeli")
+    if provider["protokol"] == "anthropic":
+        system = "\n".join(m["content"] for m in messages
+                           if m.get("role") == "system")
+        msgs = [m for m in messages if m.get("role") != "system"]
+        payload = {"model": model, "max_tokens": max_tokens,
+                   "messages": msgs}
+        if system:
+            payload["system"] = system
+        if temperature is not None:
+            payload["temperature"] = temperature
+        data = http_json(base + "/v1/messages", payload,
+                         {"x-api-key": key, "anthropic-version": "2023-06-01"})
+        text = "".join(b.get("text", "") for b in data.get("content", [])
+                       if isinstance(b, dict))
+        return text, data.get("usage", {}), []
+    payload = {"model": model, "messages": messages,
+               "max_tokens": max_tokens}
+    if provider["id"] == "nvidia" and "nemotron" in model:
+        # Thinking acikken tokenlar dusunmeye gidiyor, cevap bos kaliyor
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
+    if provider["id"] == "nvidia" and "nemotron" in model:
+        # Thinking acikken tokenlar dusunmeye gidiyor, cevap bos kaliyor
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+    if temperature is not None:
+        payload["temperature"] = temperature
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    data = http_json(base + "/chat/completions", payload, headers)
+    choice = (data.get("choices") or [{}])[0]
+    msg = choice.get("message") or {}
+    text = msg.get("content") or ""
+    return text, data.get("usage", {}), msg.get("tool_calls") or []
+
+
+def tool_saglayicilar(args):
+    aktif = [provider_view(p) for p in ACTIVE]
+    kat = catalog()
+    return {"aktif_sayisi": len(aktif), "aktif": aktif,
+            "katalog_sayisi": len(kat), "katalog": kat,
+            "not": "Anahtar degerleri hicbir ciktida gosterilmez; "
+                   "sadece var/yok."}
+
+
+def tool_sec(args):
+    gorev = fold(args.get("gorev") or "genel")
+    route = TASK_ROUTES.get(gorev)
+    if route is None:
+        for k, v in TASK_ROUTES.items():
+            if k in gorev:
+                route = v
+                break
+    route = route or TASK_ROUTES["genel"]
+    sira = []
+    for pid in route:
+        p = ACTIVE_BY_ID[pid]
+        sira.append({"id": pid, "ad": p["ad"],
+                     "anahtar_var": bool(api_key(p)) or p["yerel"],
+                     "varsayilan_model": default_model(p),
+                     "rol": p["rol"]})
+    hazir = [s for s in sira if s["anahtar_var"]]
+    return {"gorev": gorev, "oneri": hazir[0] if hazir else None,
+            "yedek_zinciri": sira,
+            "not": "Oneri anahtari olan ilk saglayicidir; zincir sirayla "
+                   "denenir."}
+
+
+def _messages_from(args):
+    msgs = args.get("mesajlar") or args.get("messages")
+    if isinstance(msgs, list) and msgs:
+        out = []
+        for m in msgs[:50]:
+            if isinstance(m, dict) and (m.get("content") or m.get("tool_calls")):
+                role = m.get("role") if m.get("role") in (
+                    "system", "user", "assistant", "tool") else "user"
+                kayit = {"role": role,
+                         "content": str(m.get("content") or "")[:100000]}
+                if m.get("tool_calls"):
+                    kayit["tool_calls"] = m["tool_calls"]
+                if m.get("tool_call_id"):
+                    kayit["tool_call_id"] = m["tool_call_id"]
+                out.append(kayit)
+        if out:
+            return out
+    prompt = str(args.get("prompt") or args.get("mesaj") or "").strip()
+    if not prompt:
+        raise ValueError("prompt veya mesajlar gerekli")
+    out = []
+    if args.get("sistem"):
+        out.append({"role": "system", "content": str(args["sistem"])[:20000]})
+    out.append({"role": "user", "content": prompt[:100000]})
+    return out
+
+
+def tool_sohbet(args):
+    if args.get("onay") is not True:
+        raise ValueError("dis ag cagrisi icin onay=true gerekli")
+    messages = _messages_from(args)
+    max_tokens = max(1, min(int(args.get("max_tokens") or 1024), 16384))
+    temp = args.get("temperature")
+    temp = None if temp is None else max(0.0, min(float(temp), 2.0))
+    istenen = args.get("saglayici") or args.get("provider")
+    zincir_ids = [str(i) for i in (args.get("zincir") or [])]
+    if zincir_ids and not istenen:
+        zincir = [ACTIVE_BY_ID[i] for i in zincir_ids if i in ACTIVE_BY_ID]
+        if not zincir:
+            raise ValueError("zincirde gecerli saglayici yok")
+    elif istenen:
+        p = resolve_provider(istenen)
+        if not p:
+            raise ValueError(f"bilinmeyen saglayici: {istenen} "
+                             f"(aktif: {', '.join(ACTIVE_BY_ID)})")
+        zincir = [p]
+        if args.get("yedek"):
+            zincir += [q for q in ACTIVE if q["id"] != p["id"]]
+    else:
+        gorev = fold(args.get("gorev") or "genel")
+        ids = TASK_ROUTES.get(gorev, TASK_ROUTES["genel"])
+        zincir = [ACTIVE_BY_ID[i] for i in ids]
+    hatalar = []
+    for p in zincir:
+        if not api_key(p) and not p["yerel"]:
+            hatalar.append({"saglayici": p["id"], "hata": "anahtar yok"})
+            continue
+        t0 = time.time()
+        try:
+            text, usage, arac_cagrilari = chat_once(
+                p, args.get("model") if p is zincir[0] else None,
+                messages, max_tokens, temp,
+                tools=args.get("araclar") or args.get("tools"))
+            if not (text or "").strip() and not arac_cagrilari:
+                hatalar.append({"saglayici": p["id"], "hata": "bos cevap"})
+                continue
+            return {"saglayici": p["id"],
+                    "model": (args.get("model") if p is zincir[0] else None)
+                             or default_model(p),
+                    "cevap": text, "kullanim": usage,
+                    "arac_cagrilari": arac_cagrilari,
+                    "sure_sn": round(time.time() - t0, 2),
+                    "denenenler": hatalar}
+        except Exception as exc:  # zincir devam eder
+            hatalar.append({"saglayici": p["id"], "hata": mask(exc)})
+    raise ValueError("hicbir saglayici cevap vermedi: "
+                     + json.dumps(hatalar, ensure_ascii=False))
+
+
+def tool_modeller(args):
+    p = resolve_provider(args.get("saglayici") or "")
+    if not p:
+        raise ValueError("saglayici gerekli (aktif 7'den biri)")
+    if not p["yerel"] and args.get("onay") is not True:
+        raise ValueError("dis ag cagrisi icin onay=true gerekli")
+    key = api_key(p)
+    if not key and not p["yerel"]:
+        raise ValueError(f"{p['id']}: anahtar yok")
+    base = base_url_of(p)
+    if p["protokol"] == "anthropic":
+        data = http_json(base + "/v1/models", None,
+                         {"x-api-key": key,
+                          "anthropic-version": "2023-06-01"})
+    else:
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        data = http_json(base + "/models", None, headers)
+    models = [m.get("id") for m in data.get("data", [])
+              if isinstance(m, dict) and m.get("id")]
+    return {"saglayici": p["id"], "model_sayisi": len(models),
+            "modeller": models[:500]}
+
+
+def tool_test(args):
+    """Kucuk ping: onayli, max 16 token. Anahtar yoksa ag cagrisi yok."""
+    p = resolve_provider(args.get("saglayici") or "")
+    if not p:
+        raise ValueError("saglayici gerekli")
+    if not api_key(p) and not p["yerel"]:
+        return {"saglayici": p["id"], "durum": "anahtar_yok",
+                "env": p["env"]}
+    if not p["yerel"] and args.get("onay") is not True:
+        return {"saglayici": p["id"], "durum": "onay_bekliyor",
+                "not": "test icin onay=true"}
+    t0 = time.time()
+    try:
+        text, _, _tc = chat_once(p, args.get("model"),
+                            [{"role": "user", "content": "ping"}],
+                            16, 0)
+        return {"saglayici": p["id"], "durum": "calisiyor",
+                "model": args.get("model") or default_model(p),
+                "sure_sn": round(time.time() - t0, 2),
+                "cevap_onizleme": text[:80]}
+    except Exception as exc:
+        return {"saglayici": p["id"], "durum": "hata", "hata": mask(exc)}
+
+
+def tool_istatistik(args):
+    kat = catalog()
+    return {"aktif": len(ACTIVE),
+            "anahtarli": sum(1 for p in ACTIVE
+                             if api_key(p) or p["yerel"]),
+            "katalog": len(kat),
+            "yerel": [p["id"] for p in ACTIVE if p["yerel"]],
+            "ucretli": [p["id"] for p in ACTIVE if p["ucretli"]],
+            "surum": VERSION}
+
+
+def tool_saglik(args):
+    return {"ok": True, "surum": VERSION, "aktif": len(ACTIVE),
+            "panel_port": CFG["panel_port"], "mcp_port": CFG["mcp_port"]}
+
+
+TOOLS = {
+    "model_saglayicilar": (tool_saglayicilar,
+        "7 aktif saglayici + 39 profillik katalog; anahtar var/yok",
+        {"type": "object", "properties": {}}),
+    "model_sec": (tool_sec,
+        "Goreve gore saglayici onerisi ve yedek zinciri (kod/gorsel/genel/yerel/ucuz/zor)",
+        {"type": "object", "properties": {"gorev": {"type": "string"}}}),
+    "model_sohbet": (tool_sohbet,
+        "Sohbet cagrisi; onay=true sart, saglayici verilmezse gorev zinciri",
+        {"type": "object", "properties": {
+            "prompt": {"type": "string"}, "sistem": {"type": "string"},
+            "mesajlar": {"type": "array"}, "saglayici": {"type": "string"},
+            "model": {"type": "string"}, "gorev": {"type": "string"},
+            "max_tokens": {"type": "integer"},
+            "temperature": {"type": "number"},
+            "yedek": {"type": "boolean"}, "onay": {"type": "boolean"}},
+         "required": ["onay"]}),
+    "model_modeller": (tool_modeller,
+        "Saglayicinin model listesi; dis ag icin onay=true",
+        {"type": "object", "properties": {
+            "saglayici": {"type": "string"}, "onay": {"type": "boolean"}},
+         "required": ["saglayici"]}),
+    "model_test": (tool_test,
+        "Kucuk ping testi; dis ag icin onay=true, anahtar yoksa cagri yok",
+        {"type": "object", "properties": {
+            "saglayici": {"type": "string"}, "model": {"type": "string"},
+            "onay": {"type": "boolean"}}, "required": ["saglayici"]}),
+    "model_istatistik": (tool_istatistik, "Ozet sayilar",
+        {"type": "object", "properties": {}}),
+    "model_saglik": (tool_saglik, "Saglik durumu",
+        {"type": "object", "properties": {}}),
+}
+
+
+def call_tool(name, args):
+    if name not in TOOLS:
+        raise ValueError(f"bilinmeyen arac: {name}")
+    return TOOLS[name][0](args or {})
+
+
+def mcp_handle(req):
+    method = req.get("method")
+    rid = req.get("id")
+    if method == "initialize":
+        result = {"protocolVersion": "2024-11-05",
+                  "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "voltran-model-mcp",
+                                 "version": VERSION}}
+    elif method == "ping":
+        result = {}
+    elif method == "tools/list":
+        result = {"tools": [{"name": n, "description": d, "inputSchema": s}
+                            for n, (_, d, s) in TOOLS.items()]}
+    elif method == "tools/call":
+        params = req.get("params") or {}
+        try:
+            out = call_tool(params.get("name"), params.get("arguments"))
+            result = {"content": [{"type": "text", "text": json.dumps(
+                out, ensure_ascii=False)}], "isError": False}
+        except Exception as exc:
+            result = {"content": [{"type": "text", "text": mask(exc)}],
+                      "isError": True}
+    elif method and method.startswith("notifications/"):
+        return None
+    else:
+        return {"jsonrpc": "2.0", "id": rid,
+                "error": {"code": -32601, "message": "method not found"}}
+    return {"jsonrpc": "2.0", "id": rid, "result": result}
+
+
+PANEL = """<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<title>Voltran Model MCP</title><style>
+body{background:#0f1220;color:#e8eaf2;font-family:system-ui;margin:0;padding:24px}
+h1{font-size:22px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.card{background:#1a1f36;border:1px solid #2b3358;border-radius:14px;padding:16px}
+.ok{color:#4ade80}.yok{color:#fbbf24}.rol{color:#9aa3c7;font-size:13px}
+button{background:#3b4bd8;color:#fff;border:0;border-radius:8px;padding:7px 14px;cursor:pointer}
+small{color:#9aa3c7}</style></head><body>
+<h1>Voltran Model MCP</h1><p id="ozet"></p><div class="grid" id="g"></div>
+<p><small>Test kucuk bir ping gonderir (dis saglayicida ucret dogabilir).
+Anahtarlar .env / ortam degiskeninden okunur, burada gosterilmez.</small></p>
+<script>
+async function yukle(){const r=await fetch('/api/overview');const d=await r.json();
+document.getElementById('ozet').textContent=d.aktif_sayisi+' aktif saglayici, katalogda '+d.katalog_sayisi+' profil';
+document.getElementById('g').innerHTML=d.aktif.map(p=>
+`<div class="card"><b>${p.ad}</b> <span class="${p.anahtar_var?'ok':'yok'}">${p.anahtar_var?'● hazir':'● anahtar yok'}</span>
+<div class="rol">${p.rol}</div><div class="rol">${p.base_url}</div>
+<div class="rol">model: ${p.varsayilan_model||'(secilmeli)'} · env: ${p.env.join(', ')}</div>
+<button onclick="test('${p.id}',this)">Test et</button> <span></span></div>`).join('');}
+async function test(id,btn){btn.nextElementSibling.textContent='...';
+const r=await fetch('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({saglayici:id,onay:true})});const d=await r.json();
+btn.nextElementSibling.textContent=d.durum+(d.hata?': '+d.hata:'');}
+yukle();
+</script></body></html>"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "VoltranModelMCP/" + VERSION
+
+    def log_message(self, fmt, *a):
+        try:
+            _istek_logcu().info("%s %s %s", getattr(self, "command", "?"),
+                                getattr(self, "path", "").split("?", 1)[0],
+                                a[1] if len(a) > 1 else "")
+        except Exception:
+            pass
+
+    def _host_ok(self):
+        host = (self.headers.get("Host") or "").split(":")[0]
+        return host in ("127.0.0.1", "localhost", "::1")
+
+    def _origin_ok(self):
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        return urlparse(origin).hostname in ("127.0.0.1", "localhost", "::1")
+
+    def _send(self, code, body, ctype="application/json"):
+        raw = body if isinstance(body, bytes) else (
+            json.dumps(body, ensure_ascii=False).encode()
+            if ctype == "application/json" else str(body).encode())
+        self.send_response(code)
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; style-src 'unsafe-inline'; "
+                         "script-src 'unsafe-inline'")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_BODY:
+            raise ValueError("govde cok buyuk")
+        raw = self.rfile.read(n) if n else b"{}"
+        return json.loads(raw.decode("utf-8", "replace") or "{}")
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._send(403, {"hata": "host reddedildi"})
+        path = urlparse(self.path).path
+        if self.server.is_mcp:
+            return self._send(405, {"hata": "POST kullan"})
+        if path == "/":
+            return self._send(200, PANEL, "text/html")
+        if path == "/api/health":
+            return self._send(200, tool_saglik({}))
+        if path == "/api/overview":
+            return self._send(200, tool_saglayicilar({}))
+        return self._send(404, {"hata": "bulunamadi"})
+
+    def do_POST(self):
+        if not self._host_ok() or not self._origin_ok():
+            return self._send(403, {"hata": "host/origin reddedildi"})
+        path = urlparse(self.path).path
+        try:
+            body = self._body()
+        except Exception as exc:
+            return self._send(400, {"hata": mask(exc)})
+        if self.server.is_mcp:
+            if path != "/mcp":
+                return self._send(404, {"hata": "bulunamadi"})
+            auth = self.headers.get("Authorization") or ""
+            if not hmac.compare_digest(auth, "Bearer " + CFG["token"]):
+                return self._send(401, {"hata": "yetkisiz"})
+            resp = mcp_handle(body)
+            return self._send(200, resp if resp is not None else {})
+        if path == "/api/test":
+            try:
+                return self._send(200, tool_test(body))
+            except Exception as exc:
+                return self._send(400, {"hata": mask(exc)})
+        return self._send(404, {"hata": "bulunamadi"})
+
+
+def serve():
+    panel = ThreadingHTTPServer(("127.0.0.1", CFG["panel_port"]), Handler)
+    panel.is_mcp = False
+    mcp = ThreadingHTTPServer(("127.0.0.1", CFG["mcp_port"]), Handler)
+    mcp.is_mcp = True
+    threading.Thread(target=mcp.serve_forever, daemon=True).start()
+    print(f"panel http://127.0.0.1:{CFG['panel_port']} "
+          f"mcp http://127.0.0.1:{CFG['mcp_port']}/mcp", flush=True)
+    panel.serve_forever()
+
+
+def stdio():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:
+            print(json.dumps({"jsonrpc": "2.0", "id": None, "error":
+                              {"code": -32700, "message": "parse error"}}),
+                  flush=True)
+            continue
+        resp = mcp_handle(req)
+        if resp is not None:
+            print(json.dumps(resp, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "serve"
+    if cmd == "stdio":
+        stdio()
+    elif cmd == "saglayicilar":
+        print(json.dumps(tool_saglayicilar({}), ensure_ascii=False, indent=2))
+    else:
+        serve()

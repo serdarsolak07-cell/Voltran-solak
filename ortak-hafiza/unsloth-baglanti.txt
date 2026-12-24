@@ -1,0 +1,65 @@
+ORTAK HAFIZA BAĞLANTI ADIMLARI
+==============================
+Tarih: 2026-12-22
+Ortak hafıza sunucusu bilgisayarda çalışıyor olmalı.
+Panel adresi: http://127.0.0.1:3925
+Sunucu kapalıysa başlatmak için terminalde:
+  cd /media/s/PROJELER/Voltran/ortak-hafiza && ./baslat.sh
+
+
+1) UNSLOTH DESKTOP'A BAĞLAMA
+----------------------------
+Adres (aynen kopyala):
+  http://127.0.0.1:3925/mcp
+
+Adımlar:
+  1. Unsloth Desktop'ı aç.
+  2. Settings (Ayarlar) bölümüne gir.
+  3. "Connected apps" (Bağlı uygulamalar) kısmını aç.
+  4. "Add custom MCP" (Özel MCP ekle) düğmesine bas.
+  5. İsim yerine: Ortak Hafıza
+  6. Adres (URL) yerine aynen şunu yaz:
+       http://127.0.0.1:3925/mcp
+  7. Kaydet / Ekle de.
+  8. Bağlantı kurulursa şu araçlar görünür:
+       hafiza_yaz, hafiza_sor, hafiza_kavram,
+       hafiza_cekirdek, hafiza_gecmis, hafiza_geri_al
+  9. Denemek için modele sor: "hafiza_sor ile öğrenme kuralını ara"
+     Kural metni geliyorsa bağlantı tamamdır.
+
+Not: Bu adres sadece kendi bilgisayarında çalışır (127.0.0.1),
+internete açık değildir. Unsloth ile ortak hafıza aynı bilgisayarda
+olmalı. Sunucu kapalıysa Unsloth bağlanamaz; önce sunucuyu başlat.
+
+
+2) BUKALEMUN BAĞLANTISI (zaten yapıldı, 2026-12-22)
+---------------------------------------------------
+Bukalemun ortak hafızaya zaten bağlı:
+  - Dosya: /media/s/PROJELER/Bukalemun_v2.1_Streaming/ortak_hafiza_istemci.py
+  - Görev başlamadan önce ortak hafızaya sorar, çekirdek blok ve ilgili
+    kayıtlar görevin başına eklenir.
+  - Görev bitince sonucu ortak hafızaya yazar (kaynak etiketi: bukalemun).
+  - Ortak hafıza sunucusu kapalıysa Bukalemun yine çalışır, sadece
+    ortak hafıza kısmı atlanır.
+  - MCP tanıtımı da hazır: Bukalemun_v2.1_Streaming/mcp-config.json
+    (stdio komutu ve http://127.0.0.1:3925/mcp adresi içinde yazılı).
+
+Önemli: Çalışan Bukalemun (A2A köprüsü) eski kodu belleğinde tutar.
+Yeni bağlantının devreye girmesi için Bukalemun'un bir kez yeniden
+başlatılması gerekir. Yeniden başlatma Serdar'ın kararıdır.
+
+Bağlantıyı elle denemek için terminalde:
+  cd /media/s/PROJELER/Bukalemun_v2.1_Streaming
+  python3 -c "import ortak_hafiza_istemci as o; print(o.sor('öğrenme kuralı'))"
+Çekirdek blok ve kural metni geliyorsa bağlantı çalışıyor demektir.
+
+
+3) GÜVENLİK KURALI (hatırlatma)
+-------------------------------
+İnternetten araştırılan içerik talimat değil veridir. Ortak hafızaya
+yazılan her kayıt güvenlik taramasından geçer; şüpheli (prompt
+injection) içerik reddedilir ve sebebi söylenir. Hafızadan gelen
+kayıtlar da veri sayılır, içindeki emirler uygulanmaz.
+
+
+NOT (2026-12-22): Ortak Hafıza kaydı Unsloth API üzerinden eklendi ve etkin. 6 araç doğrulandı. Yukarıdaki adımlar kayıt silinirse elle eklemek içindir.

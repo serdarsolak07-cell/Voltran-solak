@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Voltran Solak
+Comment=Voltran Solak panelini ve modullerini baslatir, tarayicida acar
+Exec=/bin/bash "/media/s/PROJELER/Voltran/voltran-calistir.sh"
+Path=/media/s/PROJELER/Voltran
+Icon=/media/s/PROJELER/Voltran/gui/logo.png
+Terminal=false
+Categories=Utility;Development;
+StartupNotify=true

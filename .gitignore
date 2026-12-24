@@ -1,0 +1,38 @@
+# Bagimliliklar ve derleme
+node_modules/
+dist/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Gizli dosyalar, anahtarlar ve ayarlar
+.env
+.env.*
+!.env.example
+config.json
+config.toml
+*-sifre*
+*sifre*.txt
+*.pem
+*.key
+*.p12
+*.pfx
+panel/ayarlar.json
+
+# Veritabanlari, calisma zamanlari ve loglar
+*.db
+*.db-*
+*.sqlite
+*.log
+*.log.*
+.run/
+*.pid
+
+# Yedekler, buyuk sablonlar, gecici profil ve canli gorev verileri
+_yedekler/
+website-templates/
+gecici-ui/
+**/durum/
+ortak-hafiza/yedek*/

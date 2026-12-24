@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AramaAjan — geniş arama, tek ekran</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2343e2a4'/%3E%3Ctext x='32' y='45' font-family='sans-serif' font-size='38' font-weight='bold' text-anchor='middle' fill='%2305130d'%3EA%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="rail">
+      <div class="brand">
+        <div class="mark">A</div>
+        <div class="brand-text">
+          <strong>AramaAjan</strong>
+          <span class="sub" id="brandSub">16 kaynak · akıllı sıralama</span>
+        </div>
+      </div>
+
+      <button id="newChat" class="btn primary block">+ Yeni sohbet</button>
+
+      <div class="field">
+        <label class="label" for="modelSelect">Model</label>
+        <select id="modelSelect" class="select"></select>
+        <button id="scanOllama" class="btn ghost tiny block" type="button">Ollama'yı yenile</button>
+      </div>
+
+      <div id="health" class="health"></div>
+
+      <div class="rail-section">
+        <div class="section-head">
+          <span class="label">Sohbetler</span>
+          <button id="clearFilter" class="link tiny hidden" type="button">temizle</button>
+        </div>
+        <input id="sessionFilter" class="input tiny-input" placeholder="Sohbetlerde filtrele" />
+        <div id="sessions" class="sessions"></div>
+      </div>
+
+      <div class="rail-foot">
+        <button id="openSettings" class="btn block" type="button">Ayarlar</button>
+        <button id="themeToggle" class="btn ghost block" type="button" title="Tema">Açık temaya geç</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="top">
+        <div>
+          <h1 id="chatTitle">AramaAjan</h1>
+          <p id="chatSub">İsteğini yaz; hangi kaynaklarda arayacağını ayarlardan sen seçersin.</p>
+        </div>
+        <div class="top-meta">
+          <span class="pill" id="sourcePill">— kaynak</span>
+          <button class="icon-btn" id="topSettings" type="button" title="Ayarlar">⚙</button>
+        </div>
+      </header>
+
+      <section id="log" class="log"></section>
+
+      <div id="progress" class="progress"></div>
+
+      <form id="composer" class="composer">
+        <textarea id="input" rows="2" placeholder="Örn: RAG için küçük bir embedding modeli ve Python örneği bul..."></textarea>
+        <div class="composer-bar">
+          <div class="composer-left">
+            <label class="check inline"><input type="checkbox" id="thinking" /> Düşünme</label>
+            <label class="check inline"><input type="checkbox" id="deepToggle" /> Derin arama</label>
+          </div>
+          <div class="composer-actions">
+            <button type="submit" class="btn">Gönder</button>
+            <button type="button" id="searchBtn" class="btn accent">Sitelerde ara</button>
+          </div>
+        </div>
+      </form>
+    </main>
+
+    <aside class="results-pane">
+      <div class="pane-head">
+        <div>
+          <strong>Bulunanlar</strong>
+          <span id="resultMeta" class="muted"></span>
+        </div>
+        <select id="sortSelect" class="select tiny-select" title="Sıralama">
+          <option value="score">İlgi</option>
+          <option value="stars">Yıldız/indirme</option>
+          <option value="title">Ad</option>
+        </select>
+      </div>
+      <div id="sourceFilters" class="chip-row"></div>
+      <div id="results" class="results">
+        <div class="empty">Sonuçlar burada görünecek.</div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <header class="modal-head">
+        <h2>Ayarlar</h2>
+        <button id="closeSettings" class="icon-btn" type="button" title="Kapat">✕</button>
+      </header>
+      <div class="modal-body">
+        <nav class="tabs" id="settingsTabs">
+          <button class="tab active" data-tab="general" type="button">Genel</button>
+          <button class="tab" data-tab="sources" type="button">Kaynaklar</button>
+          <button class="tab" data-tab="custom" type="button">Özel kaynaklar</button>
+          <button class="tab" data-tab="protocols" type="button">MCP / A2A</button>
+          <button class="tab" data-tab="about" type="button">Hakkında</button>
+        </nav>
+        <div class="tab-panels">
+          <section class="panel active" data-panel="general">
+            <div class="setting-row">
+              <div>
+                <strong>Kaynak başına sonuç</strong>
+                <p>Her arama kaynağından kaç sonuç alınacağı.</p>
+              </div>
+              <div class="range-wrap">
+                <input type="range" id="resultsPerSource" min="1" max="25" step="1" />
+                <output id="resultsPerSourceOut"></output>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Toplam sonuç sınırı</strong>
+                <p>Sıralama sonrası listelenecek en fazla kayıt.</p>
+              </div>
+              <div class="range-wrap">
+                <input type="range" id="totalResults" min="10" max="200" step="10" />
+                <output id="totalResultsOut"></output>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Minimum yıldız</strong>
+                <p>Depo ve paketlerde bu değerin altındakiler gizlenir. 0 kapalıdır.</p>
+              </div>
+              <div class="range-wrap">
+                <input type="range" id="minStars" min="0" max="5000" step="50" />
+                <output id="minStarsOut"></output>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Otomatik arama</strong>
+                <p>Niyet netleştiğinde aramayı kendisi başlatır.</p>
+              </div>
+              <label class="switch"><input type="checkbox" id="autoSearch" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Niyet çözümleme süresi</strong>
+                <p>Yerel model bu süre içinde niyeti çıkaramazsa hızlı sezgisel yola düşer; arama beklemede kalmaz.</p>
+              </div>
+              <div class="range-wrap">
+                <input type="range" id="intentTimeout" min="3" max="120" step="1" />
+                <output id="intentTimeoutOut"></output>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Derin arama varsayılan</strong>
+                <p>Her kaynaktan daha fazla sonuç, ek sıralama ve sayfa taraması.</p>
+              </div>
+              <label class="switch"><input type="checkbox" id="deepSearch" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Kapalı (gated) modelleri gizle</strong>
+                <p>Hugging Face'te erişim onayı gerektiren kartları listeden çıkarır.</p>
+              </div>
+              <label class="switch"><input type="checkbox" id="hideGated" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Otomatik indirme sınırı</strong>
+                <p>Bu boyutun üstündeki arşivler onay ister.</p>
+              </div>
+              <div class="range-wrap">
+                <input type="range" id="maxDownload" min="1" max="500" step="1" />
+                <output id="maxDownloadOut"></output>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel" data-panel="sources">
+            <div class="panel-head">
+              <div>
+                <strong>Arama kaynakları</strong>
+                <p>Aramaya dahil edilecek siteleri seç. Kapalı kaynaklar sorguya hiç gitmez.</p>
+              </div>
+              <div class="panel-actions">
+                <button class="btn ghost tiny" id="allSourcesOn" type="button">Tümünü aç</button>
+                <button class="btn ghost tiny" id="allSourcesOff" type="button">Tümünü kapat</button>
+              </div>
+            </div>
+            <div id="sourceGrid" class="source-grid"></div>
+          </section>
+
+          <section class="panel" data-panel="custom">
+            <div class="panel-head">
+              <div>
+                <strong>Kendi kaynağını ekle</strong>
+                <p>JSON API, RSS/Atom beslemesi veya sade bir HTML sayfası. URL'de <code>{query}</code> yer tutucusu kullan.</p>
+              </div>
+            </div>
+            <div class="custom-form">
+              <div class="grid-2">
+                <label>Ad<input id="csName" class="input" placeholder="Örn. Hacker News Yeni" /></label>
+                <label>Sürücü
+                  <select id="csDriver" class="select">
+                    <option value="json">JSON API</option>
+                    <option value="rss">RSS / Atom</option>
+                    <option value="html">HTML bağlantıları</option>
+                  </select>
+                </label>
+              </div>
+              <label>URL şablonu
+                <input id="csUrl" class="input" placeholder="https://ornek.com/api/search?q={query}&limit={limit}" />
+              </label>
+              <div class="grid-2 json-only">
+                <label>Öğe yolu<input id="csItems" class="input" placeholder="results veya data.items" /></label>
+                <label>Başlık yolu<input id="csTitle" class="input" placeholder="title (boşsa otomatik)" /></label>
+              </div>
+              <div class="grid-2 json-only">
+                <label>Link yolu<input id="csUrlField" class="input" placeholder="url veya html_url" /></label>
+                <label>Özet yolu<input id="csSummary" class="input" placeholder="description (boşsa otomatik)" /></label>
+              </div>
+              <div class="grid-2">
+                <label>Sonuç sayısı<input id="csLimit" class="input" type="number" min="1" max="25" value="5" /></label>
+                <label>Test sorgusu<input id="csTestQuery" class="input" value="llama" /></label>
+              </div>
+              <div class="form-actions">
+                <button class="btn" id="csTest" type="button">Kaydetmeden test et</button>
+                <button class="btn accent" id="csSave" type="button">Kaynağı ekle</button>
+                <span id="csStatus" class="muted"></span>
+              </div>
+              <div id="csPreview" class="preview"></div>
+            </div>
+            <div class="panel-head compact">
+              <strong>Eklenen kaynaklar</strong>
+              <span id="csCountMeta" class="muted"></span>
+            </div>
+            <div id="customList" class="custom-list"></div>
+          </section>
+
+          <section class="panel" data-panel="protocols">
+            <div class="panel-head">
+              <div>
+                <strong>MCP ve A2A sunucuları</strong>
+                <p>Aynı arama hattı ve aynı ayarlar dışarıya açılır: MCP istemcileri (Claude Desktop,
+                  Cursor, mcp-remote) ve A2A ajanları buradan bağlanır. Adresleri kopyalayıp istediğin
+                  sisteme yapıştırabilirsin.</p>
+              </div>
+              <span id="protocolStatus" class="pill">—</span>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>MCP sunucusu</strong>
+                <p>JSON-RPC 2.0 / streamable HTTP. Araçlar: arama, ayar okuma-yazma, kaynak listesi,
+                  özel kaynak ekleme, kart inceleme.</p>
+              </div>
+              <label class="switch"><input type="checkbox" id="mcpEnabled" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>A2A sunucusu</strong>
+                <p>Agent2Agent: ajan kartı, <code>message/send</code>, <code>message/stream</code>,
+                  görev sorgulama ve iptal.</p>
+              </div>
+              <label class="switch"><input type="checkbox" id="a2aEnabled" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Yayın adresi</strong>
+                <p>Kopyalanan bağlantılarda görünecek taban adres. Boşsa isteğin geldiği adres kullanılır.</p>
+              </div>
+              <input id="publicBaseUrl" class="input" style="max-width:260px" placeholder="http://127.0.0.1:1111" />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Erişim anahtarı (Bearer)</strong>
+                <p>Boşsa sunucu anahtarsız çalışır. Doldurursan MCP ve A2A istekleri
+                  <code>Authorization: Bearer …</code> başlığı ister.</p>
+              </div>
+              <div class="token-row">
+                <input id="mcpToken" class="input" placeholder="opsiyonel" />
+                <button id="genToken" class="btn tiny ghost" type="button">Üret</button>
+              </div>
+            </div>
+
+            <div class="panel-head compact">
+              <strong>Bağlantı noktaları</strong>
+              <span class="muted">Kopyala → istemciye yapıştır</span>
+            </div>
+            <div id="endpointList" class="endpoint-list"></div>
+
+            <div class="panel-head compact">
+              <strong>Hazır istemci yapılandırmaları</strong>
+              <span class="muted">Claude Desktop, mcp-remote, curl</span>
+            </div>
+            <div id="snippetList" class="snippet-list"></div>
+          </section>
+
+          <section class="panel" data-panel="about">
+            <div class="about">
+              <h3>AramaAjan 1.1</h3>
+              <p>Çok kaynaklı paralel arama: GitHub, Hugging Face (model/dataset/space), Ollama kütüphanesi,
+                ModelScope, OpenRouter, GitLab, Codeberg, npm, crates.io, Stack Overflow, arXiv, OpenAlex,
+                Wikipedia, Hacker News ve senin eklediğin özel kaynaklar.</p>
+              <p>Her arama tek tek kanallara gider, sonuçlar tekilleştirilir, kaynak ağırlığı ve sorgu eşleşmesine
+                göre sıralanır. İndirilen kod çalıştırılmaz; yalnızca kaydedilir.</p>
+              <ul>
+                <li>Ayarlar SQLite içinde saklanır, yeniden başlatmada korunur.</li>
+                <li>Derin arama GitHub'da ek sayfaları, Hugging Face'te ek sıralamaları tarar.</li>
+                <li>Özel kaynaklar JSON alan yolları, RSS veya HTML bağlantı çıkarımıyla çalışır.</li>
+              </ul>
+            </div>
+          </section>
+        </div>
+      </div>
+      <footer class="modal-foot">
+        <button class="btn ghost" id="resetSettings" type="button">Varsayılanlara dön</button>
+        <div class="spacer"></div>
+        <span id="saveStatus" class="muted"></span>
+        <button class="btn" id="cancelSettings" type="button">Kapat</button>
+        <button class="btn primary" id="saveSettings" type="button">Kaydet</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

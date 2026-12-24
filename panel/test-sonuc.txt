@@ -1,0 +1,13 @@
+health (200, '{"ok": true, "panel": "voltran", "surum": "2.0", "moduller": 7}')
+index 200 27168 True True True
+modules [('skill-mcp', True), ('plugin-mcp', True), ('ortak-hafiza', False), ('tools-mcp', True), ('kod-mcp', True), ('gozcu-mcp', True), ('web-mcp', True), ('model-mcp', True)]
+ayarlar 200
+ayar-clamp 200 mor 2.0 16384
+ayar-geri 200
+model [('deepseek', False), ('gemini', False), ('xai', False), ('nvidia', False), ('openrouter', False), ('yerel', True), ('anthropic', False)]
+kotu-origin 403
+kotu-env 400
+ses (200, '{"tts": true, "stt": true}')
+chat (200, {'reply': 'hicbir saglayici cevap vermedi: [{"saglayici": "deepseek", "hata": "anahtar yok"}, {"saglayici": "gemini", "hata": "anahtar yok"}, {"saglayici": "xai", "hata": "anahtar yok"}, {"saglayici": "openrouter", "hata": "anahtar yok"}, {"saglayici": "yerel", "hata": "yerel: model belirtilmeli"}]', 'saglayici': None, 'model': None, 'sure_sn': None, 'kullanim': None})
+model-test (200, {'ok': True, 'sonuc': {'saglayici': 'deepseek', 'durum': 'anahtar_yok', 'env': ['DEEPSEEK_API_KEY']}})
+modul-yeniden-web (200, {'ok': True, 'id': 'web-mcp', 'action': 'yeniden', 'up': True, 'cikti': 'durduruldu\nhttp://127.0.0.1:3932'})

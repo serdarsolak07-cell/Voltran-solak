@@ -1,0 +1,20 @@
+{
+ "_not": "Hazir MCP tanitim parcasi. Henuz hicbir sisteme eklenmedi; Serdar ile birlikte eklenecek. Ayrinti notlar.md'de.",
+ "mcpServers": {
+  "ortak-hafiza": {
+   "command": "python3",
+   "args": [
+    "/media/s/PROJELER/Voltran/ortak-hafiza/mcp_hafiza.py"
+   ],
+   "env": {
+    "PYTHONHOME": "",
+    "PYTHONPATH": ""
+   }
+  }
+ },
+ "_aletler": [
+  "hafiza_yaz",
+  "hafiza_sor",
+  "hafiza_kavram"
+ ]
+}

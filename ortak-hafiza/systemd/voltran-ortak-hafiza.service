@@ -1,0 +1,13 @@
+[Unit]
+Description=Ortak Hafiza sunucusu (panel + API, 127.0.0.1:3925)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/media/s/PROJELER/Voltran/ortak-hafiza
+ExecStart=/usr/bin/env -u LD_LIBRARY_PATH -u PYTHONHOME -u PYTHONPATH /media/s/PROJELER/Voltran/ortak-hafiza/baslat.sh
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ortak Hafıza Paneli</title>
+<style>
+:root{--bg:#0f1420;--kart:#1a2233;--kart2:#212c42;--cizgi:#2e3c58;--metin:#e8eef8;--soluk:#9db0cc;
+--kisa:#38bdf8;--orta:#a78bfa;--sonsuz:#fbbf24;--vurgu:#4f8cff;--iyi:#34d399;--kotu:#f87171}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(1200px 600px at 20% -10%,#1d2c4d,var(--bg));color:var(--metin);margin:0;padding:20px 16px 48px}
+.sar{max-width:1080px;margin:0 auto}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.logo{font-size:38px;line-height:1}
+h1{font-size:26px;margin:0}
+.alt{color:var(--soluk);font-size:14px;margin-top:2px}
+.rozet{margin-left:auto;background:var(--kart);border:1px solid var(--cizgi);border-radius:999px;padding:6px 14px;font-size:13px;color:var(--soluk)}
+.rozet b{color:var(--iyi)}
+.izgara{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.istat{background:linear-gradient(160deg,var(--kart2),var(--kart));border:1px solid var(--cizgi);border-radius:14px;padding:14px}
+.istat .sayi{font-size:30px;font-weight:700}
+.istat .ad{color:var(--soluk);font-size:13px;margin-top:2px}
+.nokta{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.kart{background:var(--kart);border:1px solid var(--cizgi);border-radius:16px;padding:18px;margin-bottom:16px}
+.kart h2{font-size:17px;margin:0 0 12px}
+.ara-satir{display:flex;gap:10px;flex-wrap:wrap}
+input,select,textarea{font-size:15px;padding:10px 12px;border-radius:10px;border:1px solid var(--cizgi);background:#121a2b;color:var(--metin);width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--vurgu);border-color:transparent}
+.ara-satir input{flex:1;min-width:200px;width:auto}
+button{font-size:15px;padding:10px 20px;border:0;border-radius:10px;background:var(--vurgu);color:#fff;cursor:pointer;font-weight:600}
+button:hover{filter:brightness(1.12)}
+button.ikincil{background:var(--kart2);border:1px solid var(--cizgi);color:var(--metin)}
+.cip-satir{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.cip{padding:6px 14px;border-radius:999px;border:1px solid var(--cizgi);background:transparent;color:var(--soluk);cursor:pointer;font-size:14px;font-weight:500}
+.cip.aktif{color:#0f1420;font-weight:700}
+.cip[data-katman=""].aktif{background:var(--metin)}
+.cip[data-katman="kisa"].aktif{background:var(--kisa)}
+.cip[data-katman="orta"].aktif{background:var(--orta)}
+.cip[data-katman="sonsuz"].aktif{background:var(--sonsuz)}
+.kayit{background:#141d30;border:1px solid var(--cizgi);border-left:4px solid var(--cizgi);border-radius:12px;padding:12px 14px;margin:10px 0}
+.kayit.kisa{border-left-color:var(--kisa)} .kayit.orta{border-left-color:var(--orta)} .kayit.sonsuz{border-left-color:var(--sonsuz)}
+.etiket{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;margin:0 4px 6px 0;background:#243350;color:var(--soluk)}
+.etiket.kisa{background:rgba(56,189,248,.16);color:var(--kisa)}
+.etiket.orta{background:rgba(167,139,250,.16);color:var(--orta)}
+.etiket.sonsuz{background:rgba(251,191,36,.16);color:var(--sonsuz)}
+.etiket.kavram{background:rgba(52,211,153,.14);color:var(--iyi)}
+.icerik{white-space:pre-wrap;word-break:break-word;line-height:1.5;font-size:15px}
+.meta{color:var(--soluk);font-size:12px;margin-top:8px}
+.bolum-baslik{color:var(--soluk);font-size:14px;margin:18px 0 4px;text-transform:uppercase;letter-spacing:.06em}
+.iki{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){.iki{grid-template-columns:1fr}}
+.alan{margin-bottom:12px}
+.alan label{display:block;font-size:13px;color:var(--soluk);margin-bottom:5px}
+.cekirdek-metin{background:#141d30;border:1px solid var(--cizgi);border-radius:12px;padding:14px;line-height:1.6;white-space:pre-wrap}
+.cubuk{height:8px;background:#121a2b;border-radius:99px;overflow:hidden;margin-top:10px}
+.cubuk div{height:100%;background:linear-gradient(90deg,var(--vurgu),var(--orta))}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:7px 4px;border-bottom:1px solid var(--cizgi);color:var(--soluk)}
+td:last-child{text-align:right;color:var(--metin)}
+.mesaj{margin-top:10px;font-size:14px}
+.mesaj.iyi{color:var(--iyi)} .mesaj.kotu{color:var(--kotu)}
+.bos{color:var(--soluk);padding:14px 0}
+</style></head><body>
+<div class="sar">
+<header>
+  <div class="logo">🧠</div>
+  <div><h1>Ortak Hafıza</h1><div class="alt">Bütün sistemlerin ortak beyni · RAG bilgi tabanı</div></div>
+  <div class="rozet" id="durum-rozet">durum yükleniyor…</div>
+</header>
+
+<div class="izgara" id="istatistikler"></div>
+
+<div class="kart">
+  <h2>🔍 Ara</h2>
+  <div class="ara-satir">
+    <input id="q" placeholder="Ne arıyorsun? (kelime + anlam + kavram bağları)" onkeydown="if(event.key==='Enter')ara()">
+    <button onclick="ara()">Ara</button>
+    <button class="ikincil" onclick="sonKayitlar()">Son kayıtlar</button>
+  </div>
+  <div class="cip-satir" id="katman-cipleri">
+    <button class="cip aktif" data-katman="">Tümü</button>
+    <button class="cip" data-katman="kisa">Kısa</button>
+    <button class="cip" data-katman="orta">Orta</button>
+    <button class="cip" data-katman="sonsuz">Sonsuz</button>
+  </div>
+  <div id="sonuc"><div class="bos">Son kayıtlar yükleniyor…</div></div>
+</div>
+
+<div class="iki">
+  <div class="kart">
+    <h2>✍️ Hafızaya yaz</h2>
+    <div class="alan"><textarea id="icerik" rows="4" placeholder="Hafızaya yazılacak bilgi"></textarea></div>
+    <div class="alan"><label>Katman</label>
+      <select id="katman"><option value="kisa">Kısa hafıza</option>
+      <option value="orta" selected>Orta hafıza</option><option value="sonsuz">Sonsuz hafıza</option></select></div>
+    <div class="alan"><label>Ağaç dalı</label><input id="dal" value="genel" placeholder="örn. projeler/bukalemun"></div>
+    <div class="alan"><label>Kavramlar (virgülle)</label><input id="kavramlar" placeholder="örn. rust, mcp"></div>
+    <div class="alan"><label>Kaynak</label><input id="kaynak" value="panel"></div>
+    <button onclick="yaz()">Hafızaya Yaz</button>
+    <div class="mesaj" id="yaz-mesaj"></div>
+  </div>
+
+  <div class="kart">
+    <h2>🌰 Çekirdek blok</h2>
+    <div class="alt" style="margin-bottom:10px">Her sorguda otomatik dönen kimlik alanı.</div>
+    <div class="cekirdek-metin" id="cekirdek-metin">yükleniyor…</div>
+    <div class="cubuk"><div id="cekirdek-cubuk" style="width:0%"></div></div>
+    <div class="meta" id="cekirdek-meta"></div>
+    <div class="alan" style="margin-top:14px"><label>Çekirdeği düzenle</label>
+      <textarea id="cekirdek-yeni" rows="4"></textarea></div>
+    <button class="ikincil" onclick="cekirdekKaydet()">Çekirdeği Kaydet</button>
+    <div class="mesaj" id="cekirdek-mesaj"></div>
+  </div>
+</div>
+
+<div class="iki">
+  <div class="kart">
+    <h2>⚙️ Ayarlar</h2>
+    <div class="alan"><label>Özet modeli (gece uyku)</label><input id="ayar-ozet-model"></div>
+    <div class="alan"><label>Özet motoru tipi</label>
+      <select id="ayar-ozet-tip"><option value="ollama">ollama</option>
+      <option value="openai">openai</option><option value="yok">yok (kapalı)</option></select></div>
+    <div class="alan"><label>Özet motoru adresi</label><input id="ayar-ozet-adres"></div>
+    <div class="alan"><label>Gömme (embedding) modeli</label><input id="ayar-gomme-model"></div>
+    <div class="alan"><label>Gömme adresi</label><input id="ayar-gomme-adres"></div>
+    <div class="alan"><label>Uyku saati (SS:DD)</label><input id="ayar-uyku-saat" placeholder="02:00"></div>
+    <div class="alan"><label>Kısa hafıza ömrü (gün)</label><input id="ayar-kisa-gun" type="number" min="1"></div>
+    <div class="alan"><label>Orta hafıza ömrü (gün)</label><input id="ayar-orta-gun" type="number" min="1"></div>
+    <div class="alan"><label>Çekirdek limiti (karakter)</label><input id="ayar-cekirdek-limit" type="number" min="100"></div>
+    <div class="alan"><label>Yeni panel şifresi (boş bırakırsan değişmez)</label>
+      <input id="ayar-yeni-sifre" type="password" autocomplete="new-password"></div>
+    <button onclick="ayarKaydet()">Ayarları Kaydet</button>
+    <div class="mesaj" id="ayar-mesaj"></div>
+  </div>
+
+  <div>
+    <div class="kart">
+      <h2>🌙 Gece uyku</h2>
+      <div id="uyku-bilgi" class="bos">yükleniyor…</div>
+    </div>
+    <div class="kart">
+      <h2>💾 Yedekler</h2>
+      <div id="yedek-bilgi" class="bos">yükleniyor…</div>
+    </div>
+    <div class="kart">
+      <h2>📚 Kaynaklar</h2>
+      <div id="kaynak-bilgi" class="bos">yükleniyor…</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+let seciliKatman='';
+const KATMAN_AD={kisa:'Kısa',orta:'Orta',sonsuz:'Sonsuz'};
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function mesaj(id,metin,iyi){const e=document.getElementById(id);e.textContent=metin;e.className='mesaj '+(iyi?'iyi':'kotu')}
+document.querySelectorAll('#katman-cipleri .cip').forEach(c=>c.onclick=()=>{
+  document.querySelectorAll('#katman-cipleri .cip').forEach(x=>x.classList.remove('aktif'));
+  c.classList.add('aktif');seciliKatman=c.dataset.katman;
+  if(document.getElementById('q').value.trim())ara();else sonKayitlar();
+});
+function kart(k){
+  const kavramlar=(k.kavramlar||[]).map(x=>'<span class="etiket kavram">'+esc(x)+'</span>').join('');
+  const etiketler=k.etiketler?'<span class="etiket">'+esc(k.etiketler)+'</span>':'';
+  return '<div class="kayit '+esc(k.katman)+'">'
+    +'<span class="etiket '+esc(k.katman)+'">'+esc(KATMAN_AD[k.katman]||k.katman)+'</span>'
+    +'<span class="etiket">'+esc(k.kaynak)+'</span>'
+    +'<span class="etiket">🌿 '+esc(k.agac_yolu)+'</span>'+etiketler+kavramlar
+    +'<div class="icerik">'+esc(k.icerik)+'</div>'
+    +'<div class="meta">#'+k.id+' · '+esc((k.olusturma||'').replace('T',' ').slice(0,16))+'</div></div>';
+}
+async function durum(){
+  const r=await fetch('/api/panel-durum');const d=await r.json();
+  if(!d.ok){document.getElementById('durum-rozet').textContent='durum alınamadı';return}
+  const i=d.istatistik,k=i.katmanlar||{};
+  document.getElementById('durum-rozet').innerHTML='● <b>çalışıyor</b> · sürüm '+esc(d.surum)+' · port '+d.port;
+  const kutu=(sayi,ad,renk)=>'<div class="istat"><div class="sayi">'+sayi+'</div><div class="ad">'
+    +(renk?'<span class="nokta" style="background:'+renk+'"></span>':'')+ad+'</div></div>';
+  document.getElementById('istatistikler').innerHTML=
+    kutu(i.toplam_kayit,'toplam kayıt')+kutu(k.kisa||0,'kısa hafıza','var(--kisa)')
+    +kutu(k.orta||0,'orta hafıza','var(--orta)')+kutu(k.sonsuz||0,'sonsuz hafıza','var(--sonsuz)')
+    +kutu(i.kavram_sayisi,'kavram')+kutu(i.gomulu_kayit,'gömülü kayıt')+kutu(i.bag_sayisi,'kavram bağı');
+  const c=d.cekirdek;
+  document.getElementById('cekirdek-metin').textContent=c.icerik||'(boş)';
+  document.getElementById('cekirdek-yeni').value=c.icerik||'';
+  document.getElementById('cekirdek-cubuk').style.width=Math.min(100,100*c.boyut/Math.max(1,c.limit))+'%';
+  document.getElementById('cekirdek-meta').textContent=c.boyut+' / '+c.limit+' karakter'
+    +(c.kaynak?' · kaynak: '+c.kaynak:'')+(c.guncelleme?' · '+c.guncelleme.replace('T',' ').slice(0,16):'');
+  const a=d.ayarlar;
+  document.getElementById('ayar-ozet-model').value=a.ozet_motoru.model||'';
+  document.getElementById('ayar-ozet-tip').value=a.ozet_motoru.tip||'yok';
+  document.getElementById('ayar-ozet-adres').value=a.ozet_motoru.adres||'';
+  document.getElementById('ayar-gomme-model').value=a.embedding.model||'';
+  document.getElementById('ayar-gomme-adres').value=a.embedding.adres||'';
+  document.getElementById('ayar-uyku-saat').value=a.uyku_saati||'02:00';
+  document.getElementById('ayar-kisa-gun').value=a.uyku.kisa_gun;
+  document.getElementById('ayar-orta-gun').value=a.uyku.orta_gun;
+  document.getElementById('ayar-cekirdek-limit').value=a.cekirdek_limit;
+  const u=d.son_uyku;
+  document.getElementById('uyku-bilgi').innerHTML=u
+    ?'<table><tr><td>Zamanlayıcı</td><td>her gece '+esc(a.uyku_saati||'02:00')+'</td></tr>'
+     +'<tr><td>Son çalışma</td><td>'+esc(u.tarih.replace('T',' ').slice(0,16))+'</td></tr>'
+     +'<tr><td>Özetlenen</td><td>'+u.ozetlenen+'</td></tr>'
+     +'<tr><td>Taşınan dal</td><td>'+u.tasinan+'</td></tr>'
+     +'<tr><td>Silinen</td><td>'+u.silinen+'</td></tr></table>'
+     +'<div class="meta">'+esc(u.notlar||'')+'</div>'
+    :'Henüz uyku çalışması yok. Zamanlayıcı: her gece '+esc(a.uyku_saati||'02:00');
+  document.getElementById('yedek-bilgi').innerHTML=d.yedekler.length
+    ?'<table>'+d.yedekler.map(y=>'<tr><td>'+esc(y.ad)+'</td><td>'+y.boyut_mb+' MB</td></tr>').join('')+'</table>'
+    :'Yedek yok.';
+  const kaynaklar=Object.entries(i.kaynaklar||{}).sort((x,y)=>y[1]-x[1]);
+  document.getElementById('kaynak-bilgi').innerHTML='<table>'
+    +kaynaklar.map(([ad,n])=>'<tr><td>'+esc(ad)+'</td><td>'+n+' kayıt</td></tr>').join('')+'</table>';
+}
+async function sonKayitlar(){
+  const u='/api/kayitlar?limit=30'+(seciliKatman?'&katman='+seciliKatman:'');
+  const r=await fetch(u);const d=await r.json();
+  document.getElementById('sonuc').innerHTML='<div class="bolum-baslik">Son kayıtlar</div>'
+    +(d.length?d.map(kart).join(''):'<div class="bos">Kayıt yok.</div>');
+}
+async function ara(){
+  const q=document.getElementById('q').value.trim();
+  if(!q){sonKayitlar();return}
+  const u='/api/ara?q='+encodeURIComponent(q)+(seciliKatman?'&katman='+seciliKatman:'');
+  const r=await fetch(u);const d=await r.json();
+  let h='';
+  if(d.sonuclar.length)h+='<div class="bolum-baslik">Sonuçlar</div>'+d.sonuclar.map(kart).join('');
+  if(d.bag_yoluyla.length)h+='<div class="bolum-baslik">Kavram bağlarıyla</div>'+d.bag_yoluyla.map(kart).join('');
+  if(d.anlam_yoluyla&&d.anlam_yoluyla.length)h+='<div class="bolum-baslik">Anlam yakınlığıyla</div>'+d.anlam_yoluyla.map(kart).join('');
+  document.getElementById('sonuc').innerHTML=h||'<div class="bos">Sonuç yok.</div>';
+}
+async function yaz(){
+  const govde={icerik:document.getElementById('icerik').value,
+    katman:document.getElementById('katman').value,
+    agac_yolu:document.getElementById('dal').value||'genel',
+    kaynak:document.getElementById('kaynak').value||'panel',
+    kavramlar:document.getElementById('kavramlar').value.split(',').map(x=>x.trim()).filter(Boolean)};
+  const r=await fetch('/api/yaz',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(govde)});
+  const d=await r.json();
+  mesaj('yaz-mesaj',d.ok?'Yazıldı, kayıt no: '+d.id:'Hata: '+(d.hata||r.status),d.ok);
+  if(d.ok){document.getElementById('icerik').value='';durum();sonKayitlar()}
+}
+async function cekirdekKaydet(){
+  const r=await fetch('/api/cekirdek',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({icerik:document.getElementById('cekirdek-yeni').value,kaynak:'panel'})});
+  const d=await r.json();
+  mesaj('cekirdek-mesaj',d.ok?'Çekirdek kaydedildi ('+d.boyut+'/'+d.limit+').':(d.uyari||d.hata||'Hata'),d.ok);
+  if(d.ok)durum();
+}
+async function ayarKaydet(){
+  const govde={
+    ozet_motoru:{tip:document.getElementById('ayar-ozet-tip').value,
+      adres:document.getElementById('ayar-ozet-adres').value,
+      model:document.getElementById('ayar-ozet-model').value},
+    embedding:{tip:'ollama',adres:document.getElementById('ayar-gomme-adres').value,
+      model:document.getElementById('ayar-gomme-model').value},
+    uyku_saati:document.getElementById('ayar-uyku-saat').value,
+    uyku:{kisa_gun:+document.getElementById('ayar-kisa-gun').value,
+      orta_gun:+document.getElementById('ayar-orta-gun').value},
+    cekirdek_limit:+document.getElementById('ayar-cekirdek-limit').value,
+    yeni_sifre:document.getElementById('ayar-yeni-sifre').value};
+  const r=await fetch('/api/ayarlar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(govde)});
+  const d=await r.json();
+  mesaj('ayar-mesaj',d.ok?('Ayarlar kaydedildi.'+(d.not?' '+d.not:'')):'Hata: '+(d.hata||r.status),d.ok);
+  if(d.ok){document.getElementById('ayar-yeni-sifre').value='';durum()}
+}
+durum();sonKayitlar();
+</script></body></html>

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="tr" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Yerel Beceriler</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c47a32'/%3E%3Cpath d='M9 22V10h8.2a4.2 4.2 0 0 1 0 8.4H13.2' fill='none' stroke='%2314100e' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="rail">
+        <div class="brand">
+          <span class="mark" aria-hidden="true">L</span>
+          <div>
+            <strong>Yerel Beceriler</strong>
+            <span id="brand-version">local-skills-mcp</span>
+          </div>
+        </div>
+        <nav class="nav" aria-label="Bölümler">
+          <button type="button" data-view="library" class="is-active">Kütüphane</button>
+          <button type="button" data-view="connection">Bağlantı</button>
+          <button type="button" data-view="settings">Ayarlar</button>
+        </nav>
+        <div class="rail-foot">
+          <p id="rail-status">Panel açılıyor</p>
+          <button type="button" id="theme-toggle">Açık tema</button>
+        </div>
+      </aside>
+      <main id="main"></main>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="/app.js"></script>
+  </body>
+</html>

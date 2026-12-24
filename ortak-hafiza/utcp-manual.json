@@ -1,0 +1,403 @@
+{
+  "utcp_version": "1.0.1",
+  "manual_version": "1.0.0",
+  "tools": [
+    {
+      "name": "hafiza_saglik",
+      "description": "Ortak hafiza servisinin saglik durumu",
+      "inputs": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "outputs": {
+        "type": "object",
+        "description": "JSON sonuc"
+      },
+      "tags": [
+        "hafiza",
+        "ortak-hafiza",
+        "rag"
+      ],
+      "tool_call_template": {
+        "call_template_type": "http",
+        "name": "ortak_hafiza",
+        "url": "http://127.0.0.1:3925/api/saglik",
+        "http_method": "GET",
+        "content_type": "application/json"
+      }
+    },
+    {
+      "name": "hafiza_ara",
+      "description": "Hafizada ara: FTS5 + kavram baglari + anlam aramasi. Sonuc cekirdek blogu da tasir.",
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string"
+          },
+          "katman": {
+            "type": "string",
+            "enum": [
+              "kisa",
+              "orta",
+              "sonsuz"
+            ]
+          },
+          "kaynak": {
+            "type": "string"
+          },
+          "dal": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20
+          }
+        },
+        "required": [
+          "q"
+        ]
+      },
+      "outputs": {
+        "type": "object",
+        "description": "JSON sonuc"
+      },
+      "tags": [
+        "hafiza",
+        "ortak-hafiza",
+        "rag"
+      ],
+      "tool_call_template": {
+        "call_template_type": "http",
+        "name": "ortak_hafiza",
+        "url": "http://127.0.0.1:3925/api/ara",
+        "http_method": "GET",
+        "content_type": "application/json",
+        "query_params": {
+          "q": "${q}",
+          "katman": "${katman}",
+          "kaynak": "${kaynak}",
+          "dal": "${dal}",
+          "limit": "${limit}"
+        }
+      }
+    },
+    {
+      "name": "hafiza_yaz",
+      "description": "Hafizaya kayit yaz. kaynak alani yazan sistemin etiketidir.",
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "icerik": {
+            "type": "string"
+          },
+          "katman": {
+            "type": "string",
+            "enum": [
+              "kisa",
+              "orta",
+              "sonsuz"
+            ],
+            "default": "kisa"
+          },
+          "kaynak": {
+            "type": "string"
+          },
+          "agac_yolu": {
+            "type": "string"
+          },
+          "etiketler": {
+            "type": "string"
+          },
+          "kavramlar": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "onem": {
+            "type": "integer",
+            "default": 1
+          }
+        },
+        "required": [
+          "icerik",
+          "kaynak"
+        ]
+      },
+      "outputs": {
+        "type": "object",
+        "description": "JSON sonuc"
+      },
+      "tags": [
+        "hafiza",
+        "ortak-hafiza",
+        "rag"
+      ],
+      "tool_call_template": {
+        "call_template_type": "http",
+        "name": "ortak_hafiza",
+        "url": "http://127.0.0.1:3925/api/yaz",
+        "http_method": "POST",
+        "content_type": "application/json",
+        "body": {
+          "icerik": "${icerik}",
+          "katman": "${katman}",
+          "kaynak": "${kaynak}",
+          "agac_yolu": "${agac_yolu}",
+          "etiketler": "${etiketler}",
+          "kavramlar": "${kavramlar}",
+          "onem": "${onem}"
+        }
+      }
+    },
+    {
+      "name": "hafiza_cekirdek_oku",
+      "description": "Cekirdek blogu oku (her sorguda otomatik donen kimlik bilgisi)",
+      "inputs": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "outputs": {
+        "type": "object",
+        "description": "JSON sonuc"
+      },
+      "tags": [
+        "hafiza",
+        "ortak-hafiza",
+        "rag"
+      ],
+      "tool_call_template": {
+        "call_template_type": "http",
+        "name": "ortak_hafiza",
+        "url": "http://127.0.0.1:3925/api/cekirdek",
+        "http_method": "GET",
+        "content_type": "application/json"
+      }
+    },
+    {
+      "name": "hafiza_cekirdek_yaz",
+      "description": "Cekirdek blogu yaz (boyut siniri config cekirdek_limit, zorla ile asilir)",
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "icerik": {
+            "type": "string"
+          },
+          "kaynak": {
+            "type": "string"
+          },
+          "zorla": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "icerik",
+          "kaynak"
+        ]
+      },
+      "outputs": {
+        "type": "object",
+        "description": "JSON sonuc"
+      },
+      "tags": [
+        "hafiza",
+        "ortak-hafiza",
+        "rag"
+      ],
+      "tool_call_template": {
+        "call_template_type": "http",
+        "name": "ortak_hafiza",
+        "url": "http://127.0.0.1:3925/api/cekirdek",
+        "http_method": "POST",
+        "content_type": "application/json",
+        "body": {
+          "icerik": "${icerik}",
+          "kaynak": "${kaynak}",
+          "zorla": "${zorla}"
+        }
+      }
+    },
+    {
+      "name": "hafiza_gecmis",
+      "description": "Surum gecmisini listele (yazma/guncelleme/silme kayitlari)",
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "default": 50
+          },
+          "kayit_id": {
+            "type": "integer"
+          },
+          "tablo": {
+            "type": "string"
+          }
+        },
+        "required": []
+      },
+      "outputs": {
+        "type": "object",
+        "description": "JSON sonuc"
+      },
+      "tags": [
+        "hafiza",
+        "ortak-hafiza",
+        "rag"
+      ],
+      "tool_call_template": {
+        "call_template_type": "http",
+        "name": "ortak_hafiza",
+        "url": "http://127.0.0.1:3925/api/gecmis",
+        "http_method": "GET",
+        "content_type": "application/json",
+        "query_params": {
+          "limit": "${limit}",
+          "kayit_id": "${kayit_id}",
+          "tablo": "${tablo}"
+        }
+      }
+    },
+    {
+      "name": "hafiza_geri_al",
+      "description": "Son islemi veya verilen gecmis_id islemini geri al",
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "gecmis_id": {
+            "type": "integer"
+          },
+          "kaynak": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kaynak"
+        ]
+      },
+      "outputs": {
+        "type": "object",
+        "description": "JSON sonuc"
+      },
+      "tags": [
+        "hafiza",
+        "ortak-hafiza",
+        "rag"
+      ],
+      "tool_call_template": {
+        "call_template_type": "http",
+        "name": "ortak_hafiza",
+        "url": "http://127.0.0.1:3925/api/geri-al",
+        "http_method": "POST",
+        "content_type": "application/json",
+        "body": {
+          "gecmis_id": "${gecmis_id}",
+          "kaynak": "${kaynak}"
+        }
+      }
+    },
+    {
+      "name": "hafiza_guncelle",
+      "description": "Kaydi guncelle (gecmise islenir, geri alinabilir)",
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "icerik": {
+            "type": "string"
+          },
+          "katman": {
+            "type": "string",
+            "enum": [
+              "kisa",
+              "orta",
+              "sonsuz"
+            ]
+          },
+          "agac_yolu": {
+            "type": "string"
+          },
+          "etiketler": {
+            "type": "string"
+          },
+          "kaynak": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kaynak"
+        ]
+      },
+      "outputs": {
+        "type": "object",
+        "description": "JSON sonuc"
+      },
+      "tags": [
+        "hafiza",
+        "ortak-hafiza",
+        "rag"
+      ],
+      "tool_call_template": {
+        "call_template_type": "http",
+        "name": "ortak_hafiza",
+        "url": "http://127.0.0.1:3925/api/guncelle",
+        "http_method": "POST",
+        "content_type": "application/json",
+        "body": {
+          "id": "${id}",
+          "icerik": "${icerik}",
+          "katman": "${katman}",
+          "agac_yolu": "${agac_yolu}",
+          "etiketler": "${etiketler}",
+          "kaynak": "${kaynak}"
+        }
+      }
+    },
+    {
+      "name": "hafiza_sil",
+      "description": "Kaydi sil (geri alinabilir)",
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kaynak": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kaynak"
+        ]
+      },
+      "outputs": {
+        "type": "object",
+        "description": "JSON sonuc"
+      },
+      "tags": [
+        "hafiza",
+        "ortak-hafiza",
+        "rag"
+      ],
+      "tool_call_template": {
+        "call_template_type": "http",
+        "name": "ortak_hafiza",
+        "url": "http://127.0.0.1:3925/api/sil",
+        "http_method": "POST",
+        "content_type": "application/json",
+        "body": {
+          "id": "${id}",
+          "kaynak": "${kaynak}"
+        }
+      }
+    }
+  ]
+}
