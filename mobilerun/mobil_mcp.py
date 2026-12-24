@@ -178,11 +178,19 @@ async def _adb_devices():
 
 async def _surucu(seri):
     from mobilerun_core_local.driver.android.adb import AndroidDriver
+    acik_seri = bool(seri)
     seri = seri or VARSAYILAN_SERI
     cihazlar = await _adb_devices()
     eslesen = [c for c in cihazlar if c["seri"] == seri]
     if not eslesen:
+        eslesen = [c for c in cihazlar if seri in c["seri"] and c["durum"] == "device"]
+    if not eslesen and not acik_seri:
+        hazir = [c for c in cihazlar if c["durum"] == "device"]
+        if len(hazir) == 1:
+            eslesen = hazir
+    if not eslesen:
         raise RuntimeError(f"Telefon bagli degil: {seri}. Bagli cihazlar: {[c['seri'] for c in cihazlar]}")
+    seri = eslesen[0]["seri"]
     if eslesen[0]["durum"] != "device":
         raise RuntimeError(f"Telefon hazir degil ({eslesen[0]['durum']}): {seri}")
     d = _SURUCULER.get(seri)
