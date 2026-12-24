@@ -361,13 +361,15 @@ def tool_sohbet(args):
         gorev = fold(args.get("gorev") or "genel")
         ids = TASK_ROUTES.get(gorev, TASK_ROUTES["genel"])
         zincir = [ACTIVE_BY_ID[i] for i in ids]
+    zincir = _particle_suz(zincir, args)
     hatalar = []
     for p in zincir:
         if not api_key(p) and not p["yerel"]:
             hatalar.append({"saglayici": p["id"], "hata": "anahtar yok"})
             continue
         t0 = time.time()
-        try:
+        for deneme in range(2 if _openrouter_tekrar_mi(p, args) else 1):
+          try:
             text, usage, arac_cagrilari = chat_once(
                 p, args.get("model") if p is zincir[0] else None,
                 messages, max_tokens, temp,
@@ -382,8 +384,13 @@ def tool_sohbet(args):
                     "arac_cagrilari": arac_cagrilari,
                     "sure_sn": round(time.time() - t0, 2),
                     "denenenler": hatalar}
-        except Exception as exc:  # zincir devam eder
+          except Exception as exc:  # zincir devam eder
+            if deneme == 0 and _openrouter_tekrar_mi(p, args) and _gecici_hata_mi(exc):
+                hatalar.append({"saglayici": p["id"], "hata": "gecici hata, tekrar: " + mask(exc)[:150]})
+                time.sleep(1)
+                continue
             hatalar.append({"saglayici": p["id"], "hata": mask(exc)})
+            break
     raise ValueError("hicbir saglayici cevap vermedi: "
                      + json.dumps(hatalar, ensure_ascii=False))
 
@@ -659,7 +666,40 @@ def _sohbet_zinciri(args):
         gorev = fold(args.get("gorev") or "genel")
         ids = TASK_ROUTES.get(gorev, TASK_ROUTES["genel"])
         zincir = [ACTIVE_BY_ID[i] for i in ids]
-    return zincir
+    return _particle_suz(zincir, args)
+
+
+ARACSIZ_YEDEK_HARIC = {"particle"}  # particle-1:free arac cagrisini duz metin yazar
+
+
+def _arac_istegi_mi(args):
+    return bool(args.get("araclar") or args.get("tools"))
+
+
+def _particle_suz(zincir, args):
+    """Arac cagrili istekte particle yalnizca acikca secildiyse kullanilir;
+    baska saglayicinin sessiz yedegi olarak particle'a DUSULMEZ."""
+    if not _arac_istegi_mi(args):
+        return zincir
+    istenen = resolve_provider(args.get("saglayici") or args.get("provider") or "")
+    if istenen and istenen["id"] == "particle":
+        return zincir
+    return [p for p in zincir if p["id"] not in ARACSIZ_YEDEK_HARIC]
+
+
+def _gecici_hata_mi(exc):
+    """Zaman asimi, baglanti kopmasi, 5xx, 429: bir kez daha denemeye deger."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code >= 500 or exc.code in (408, 429)
+    if isinstance(exc, (TimeoutError, ConnectionError, urllib.error.URLError)):
+        return True
+    metin = str(exc).lower()
+    return any(k in metin for k in ("timed out", "timeout", "zaman asimi",
+                                    "connection reset", "temporarily"))
+
+
+def _openrouter_tekrar_mi(p, args):
+    return p["id"] == "openrouter" and _arac_istegi_mi(args)
 
 
 def sohbet_akis(args):
@@ -680,10 +720,13 @@ def sohbet_akis(args):
             continue
         model = (args.get("model") if p is zincir[0] else None) or default_model(p)
         t0 = time.time()
-        text = ""
         basladi = False
-        son = {"kullanim": {}, "arac_cagrilari": []}
-        try:
+        tekrar_hakki = 1 if _openrouter_tekrar_mi(p, args) else 0
+        basarisiz = False
+        while True:
+          text = ""
+          son = {"kullanim": {}, "arac_cagrilari": []}
+          try:
             for tur, deger in _akis_saglayici(
                     p, args.get("model") if p is zincir[0] else None,
                     messages, max_tokens, temp,
@@ -696,7 +739,8 @@ def sohbet_akis(args):
                     yield {"tip": "parca", "metin": deger}
                 elif tur == "son":
                     son = deger
-        except Exception as exc:
+            break
+          except Exception as exc:
             if text or son.get("arac_cagrilari"):
                 # yarida koptu: elde olani ver, zincire gecme (tekrar olmasin)
                 yield {"tip": "bitti", "saglayici": p["id"], "model": model,
@@ -706,7 +750,15 @@ def sohbet_akis(args):
                        "denenenler": hatalar, "yarim": True,
                        "uyari": mask(exc)[:200]}
                 return
+            if tekrar_hakki > 0 and _gecici_hata_mi(exc):
+                tekrar_hakki -= 1
+                hatalar.append({"saglayici": p["id"], "hata": "gecici hata, tekrar: " + mask(exc)[:150]})
+                time.sleep(1)
+                continue
             hatalar.append({"saglayici": p["id"], "hata": mask(exc)})
+            basarisiz = True
+            break
+        if basarisiz:
             continue
         araclar = son.get("arac_cagrilari") or []
         if not text.strip() and not araclar:
@@ -861,11 +913,96 @@ def gorsel_hazirla(yol):
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(), [ow, oh]
 
 
+IZGARA_ADIM = 200
+IZGARA_TALIMAT = (
+    "Görüntü üzerinde gerçek piksel koordinat ızgarası çizilidir (X yatay, Y dikey). "
+    "Koordinat verirken bu ızgaradaki sayıları doğrudan oku. "
+    "Koordinatlar orijinal görüntünün pikselidir; x soldan, y yukarıdan sayılır. "
+    "Pencere başlık çubuğu (en üstteki kapatma/küçültme düğmeleri, yaklaşık y < 70) "
+    "oyun/uygulama öğesi değildir."
+)
+
+
+def _izgara_font(boyut):
+    from PIL import ImageFont
+    for yol in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"):
+        try:
+            return ImageFont.truetype(yol, boyut)
+        except OSError:
+            continue
+    try:
+        return ImageFont.load_default(size=boyut)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def izgara_ciz(yol):
+    """Ekran goruntusunun gecici kopyasina koordinat izgarasi cizer.
+    Orijinal dosyaya dokunmaz; <ad>-grid.png yolunu dondurur."""
+    from PIL import Image, ImageDraw
+    yol = Path(yol)
+    hedef = yol.with_name(yol.stem + "-grid.png")
+    if hedef == yol:
+        hedef = yol.with_name(yol.stem + "-grid-kopya.png")
+    with Image.open(yol) as kaynak:
+        kaynak.load()
+        im = kaynak.convert("RGBA")
+    w, h = im.size
+    kat = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    ciz = ImageDraw.Draw(kat)
+    # 100 px ara cizgileri: ince, kesikli, cok saydam
+    for x in range(100, w, 100):
+        if x % IZGARA_ADIM == 0:
+            continue
+        for y0 in range(0, h, 16):
+            ciz.line([(x, y0), (x, min(h, y0 + 8))], fill=(255, 255, 0, 90), width=1)
+    for y in range(100, h, 100):
+        if y % IZGARA_ADIM == 0:
+            continue
+        for x0 in range(0, w, 16):
+            ciz.line([(x0, y), (min(w, x0 + 8), y)], fill=(255, 255, 0, 90), width=1)
+    # 200 px ana cizgiler: koyu golge + parlak cizgi (her zeminde gorunur)
+    for x in range(IZGARA_ADIM, w, IZGARA_ADIM):
+        ciz.line([(x + 1, 0), (x + 1, h)], fill=(0, 0, 0, 120), width=1)
+        ciz.line([(x, 0), (x, h)], fill=(0, 255, 255, 170), width=1)
+    for y in range(IZGARA_ADIM, h, IZGARA_ADIM):
+        ciz.line([(0, y + 1), (w, y + 1)], fill=(0, 0, 0, 120), width=1)
+        ciz.line([(0, y), (w, y)], fill=(0, 255, 255, 170), width=1)
+    im = Image.alpha_composite(im, kat)
+    ciz = ImageDraw.Draw(im)
+    font = _izgara_font(max(14, min(22, w // 90)))
+
+    def etiket(metin, cx, cy, renk):
+        kutu = ciz.textbbox((0, 0), metin, font=font)
+        tw, th = kutu[2] - kutu[0], kutu[3] - kutu[1]
+        x0 = max(0, min(w - tw - 8, cx - tw / 2 - 4))
+        y0 = max(0, min(h - th - 6, cy - th / 2 - 3))
+        ciz.rounded_rectangle([x0, y0, x0 + tw + 8, y0 + th + 6], radius=4,
+                              fill=(0, 0, 0, 215), outline=renk + (255,), width=1)
+        ciz.text((x0 + 4 - kutu[0], y0 + 3 - kutu[1]), metin, font=font, fill=renk + (255,))
+
+    for x in range(IZGARA_ADIM, w, IZGARA_ADIM):
+        etiket(str(x), x, 12, (255, 235, 0))
+        etiket(str(x), x, h - 12, (255, 235, 0))
+    for y in range(IZGARA_ADIM, h, IZGARA_ADIM):
+        etiket(str(y), 24, y, (255, 255, 255))
+        etiket(str(y), w - 24, y, (255, 255, 255))
+    im.convert("RGB").save(hedef, "PNG")
+    return hedef
+
+
+
 def gorsel_incele(args):
     yol = gorsel_yolu_dogrula(args.get("dosya_yolu"))
     soru = str(args.get("soru") or "").strip()[:4000] or \
         "Ekranda ne var? Acik pencereleri, dugmeleri ve onemli yazilari anlat."
-    data_url, boyut = gorsel_hazirla(yol)
+    izgara_yolu = None
+    try:
+        izgara_yolu = izgara_ciz(yol)
+    except Exception:
+        izgara_yolu = None  # izgara cizilemezse ham goruntuyle devam
+    data_url, boyut = gorsel_hazirla(izgara_yolu or yol)
     zincir = list(GORSEL_ZINCIR)
     istenen_s = str(args.get("saglayici") or "").strip()
     istenen_m = str(args.get("model") or "").strip()
@@ -882,7 +1019,9 @@ def gorsel_incele(args):
     messages = [
         {"role": "system", "content": GORSEL_SISTEM},
         {"role": "user", "content": [
-            {"type": "text", "text": f"Orijinal goruntu boyutu: {boyut[0]}x{boyut[1]} piksel.\nSoru: {soru}"},
+            {"type": "text", "text": f"Orijinal goruntu boyutu: {boyut[0]}x{boyut[1]} piksel.\n"
+                                     + (IZGARA_TALIMAT + "\n" if izgara_yolu else "")
+                                     + f"Soru: {soru}"},
             {"type": "image_url", "image_url": {"url": data_url}},
         ]},
     ]
@@ -905,7 +1044,8 @@ def gorsel_incele(args):
         return {"ok": True, "yanit": text.strip(), "saglayici": pid, "model": model,
                 "sure_ms": int((time.time() - t0) * 1000),
                 "toplam_sure_ms": int((time.time() - t_bas) * 1000),
-                "orijinal_boyut": boyut, "dosya": str(yol), "denenenler": hatalar}
+                "orijinal_boyut": boyut, "dosya": str(yol), "denenenler": hatalar,
+                "izgara_dosya": str(izgara_yolu) if izgara_yolu else None}
     raise ValueError("hicbir gorsel model cevap vermedi: " + json.dumps(hatalar, ensure_ascii=False))
 
 

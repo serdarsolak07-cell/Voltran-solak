@@ -1292,5 +1292,6 @@ def tool_ekrani_incele(args):
         "toplam_ms": int((time.time() - t0) * 1000),
         "orijinal_boyut": cevap.get("orijinal_boyut"),
         "yedek_denemeleri": cevap.get("denenenler") or [],
+        "izgara_dosya": cevap.get("izgara_dosya"),
     }
 

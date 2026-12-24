@@ -287,6 +287,12 @@ VOLTRAN ENVANTERI (kendini anlatirken buna dayan, abartma, uydurma):
   kalici tarayici araclari VAR: tarayici_ac, tarayici_ekran, tarayici_tikla,
   tarayici_yaz, tarayici_kapat. Ubuntu X11 masaustunde oyun veya uygulama
   kontrolu icin masaustu_ekran, masaustu_tikla, masaustu_tus araclari VAR.
+  PENCERE BASLIK CUBUGU GUVENLIGI: Bir uygulama/emulator penceresinin (orn.
+  "Redmi 13 (scrcpy)") icinde tiklarken Ubuntu pencere baslik cubuguna
+  (yaklasik y < 70; kucultme/buyutme/KAPATMA X dugmeleri) ASLA tiklama;
+  kullanici pencereyi kapatmani acikca istemedikce y < 70 olan noktalara
+  tiklama yapma. ekrani_incele koordinat izgarasiyla doner; koordinati
+  izgaradan oku ve tiklamadan once y degerini kontrol et.
   Dengeli guvenlik agi: normal tiklama, kaydirma, arama kutusuna yazma,
   ekran goruntusu ve masaustu oyun kontrolu onay istemeden akici calisir;
   sadece hassas islemlerde (kayit/giris/form gonderme, API anahtari olusturma,
@@ -562,13 +568,33 @@ def dogrula(oturum, final_text=""):
 def eksik_maddeler(oturum, final_text=""):
     return [d for d in dogrula(oturum, final_text) if d["durum"] == "eksik"]
 
+def _acik_secim(oturum):
+    """Kullanici/panel acikca bir saglayici sectiyse onu dondurur (otomatik degilse)."""
+    istenen = oturum.get("provider_istenen", oturum.get("provider"))
+    if istenen and istenen != "otomatik":
+        return istenen
+    return None
+
 def sonraki_saglayici(oturum):
+    acik = _acik_secim(oturum)
+    if acik:
+        # Acik secim korunur: otomatik devam / hata sonrasi baska saglayiciya,
+        # ozellikle particle'a kaydirilmaz.
+        oturum["provider"] = acik
+        return acik
     suanki = oturum.get("saglayici") or oturum.get("provider")
     try:
         i = SAGLAYICI_SIRA.index(suanki)
     except ValueError:
         i = -1
-    yeni = SAGLAYICI_SIRA[(i + 1) % len(SAGLAYICI_SIRA)]
+    yeni = suanki
+    for _ in range(len(SAGLAYICI_SIRA)):
+        i = (i + 1) % len(SAGLAYICI_SIRA)
+        yeni = SAGLAYICI_SIRA[i]
+        # particle yalnizca acikca secilirse kullanilir; otomatik arac
+        # dongusunde siradaki saglayici olarak particle'a gecilmez.
+        if yeni != "particle":
+            break
     oturum["provider"] = yeni
     oturum["model"] = None  # model adi saglayiciya ozel, sifirla
     return yeni
@@ -581,10 +607,20 @@ def model_cagir(oturum, araclarla=True):
             "gorev": oturum.get("gorev") or "genel", "yedek": True,
             "temperature": oturum.get("temperature"),
             "max_tokens": oturum.get("max_tokens") or 2048}
-    if oturum.get("provider") and oturum["provider"] != "otomatik":
-        args["saglayici"] = oturum["provider"]  # panel secimi bozulmaz
+    acik = _acik_secim(oturum)
+    if acik:
+        oturum["provider"] = acik
+        args["saglayici"] = acik  # panel secimi bozulmaz
+        if araclarla and acik != "particle":
+            # Arac dongusunde acik secilen saglayici (orn. openrouter/deepseek-chat)
+            # kendisi cevaplar; sessizce baska saglayiciya, ozellikle particle'a
+            # dusulmez. Gecici hatada model-mcp openrouter'i bir kez tekrar dener.
+            args["yedek"] = False
     else:
-        args["zincir"] = SAGLAYICI_SIRA  # otomatik: beyin sirasi (NVIDIA ilk)
+        zincir = list(SAGLAYICI_SIRA)  # otomatik: beyin sirasi (NVIDIA ilk)
+        if araclarla:
+            zincir = [z for z in zincir if z != "particle"]
+        args["zincir"] = zincir
     if oturum.get("model"):
         args["model"] = oturum["model"]
     if araclarla:
@@ -1577,6 +1613,7 @@ def _oturum_olustur(body):
               "hatalar": Counter(), "bekleyen": None,
               "kuyruk": [], "iptal": False, "son_paket": None,
               "mod": mod, "provider": body.get("provider"),
+              "provider_istenen": body.get("provider"),
               "model": body.get("model"), "gorev": body.get("gorev"),
               "temperature": body.get("temperature"),
               "max_tokens": body.get("max_tokens"), "proje": proje,
