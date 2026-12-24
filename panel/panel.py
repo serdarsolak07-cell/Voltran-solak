@@ -42,6 +42,7 @@ MODULES = [
     ("beyin-mcp", "Beyin", 3936, 3937, "Yönetici beyin (orkestratör)"),
     ("arama-mcp", "Web Arama", 3938, 3938, "Web araması + kaynaklı kısa cevap"),
     ("talimat-mcp", "Talimat / SpecKit", 3939, 3939, "Şartname + plan + görev + talimat üretici"),
+    ("mobilerun", "Mobil / Mobilerun", 3940, 3940, "Telefon kontrolü (Redmi 13, Mobilerun + ADB)"),
 ]
 STDIO = {
     "skill-mcp": "bash /media/s/PROJELER/Voltran/skill-mcp/scripts/mcp.sh",
@@ -55,6 +56,7 @@ STDIO = {
     "beyin-mcp": "bash /media/s/PROJELER/Voltran/beyin-mcp/scripts/mcp.sh",
     "arama-mcp": "/media/s/PROJELER/Voltran/arama-mcp/.venv/bin/python /media/s/PROJELER/Voltran/arama-mcp/scripts/mcp_stdio.py",
     "talimat-mcp": "bash /media/s/PROJELER/Voltran/talimat-mcp/scripts/mcp.sh",
+    "mobilerun": "bash /media/s/PROJELER/Voltran/mobilerun/scripts/mcp.sh",
 }
 PROVIDERS = [
     {"id": "deepseek", "ad": "DeepSeek", "env": "DEEPSEEK_API_KEY",

@@ -85,6 +85,7 @@ MODULLER = {  # ad -> (mcp portu, config klasoru or None)
     "plugin": (3924, "plugin-mcp"), "web": (3933, "web-mcp"),
     "model": (3935, "model-mcp"), "hafiza": (8795, None),
     "arama": (3938, None), "talimat": (3939, None),
+    "mobil": (3940, None),
 }
 
 def modul_token(klasor):
@@ -157,7 +158,14 @@ ARACLAR = {
  "gorev_bol": ("talimat", "tasks", "Gorev listesi uret (tasks.md)", S({"baslik": STR}, ["baslik"]), True, False),
  "talimat_proje_listele": ("talimat", "proje_listele", "Uretilmis sartname projelerini listele", S({}), False, False),
  "bos_port_oner": ("talimat", "bos_port", "Canli duruma bakip bos port oner (yeni servis acmadan once)", S({}), False, False),
- "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3939, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
+ "telefon_durum": ("mobil", "telefon_durum", "Telefon durumu (mobil-mcp 3940, Mobilerun, salt-okunur): Redmi 13 bagli mi, model, ekran boyutu, ondeki uygulama", S({"seri": STR}), False, False),
+ "telefon_ekran": ("mobil", "telefon_ekran", "Telefon ekran goruntusu (salt-okunur): /tmp/voltran-ekran/telefon-*.png kaydeder, arayuz ogelerini ve koordinatlari doner; gormek icin ekrani_incele aracina dosya_yolu ver", S({"seri": STR}), False, False),
+ "telefon_dokun": ("mobil", "telefon_dokun", "Telefon ekraninda (x,y) telefon pikseline dokunur (Mobilerun/ADB). Dogal insan temposu; odeme/magaza/satin alma sert engelli. etiket biliniyorsa ver", S({"x": INT, "y": INT, "etiket": STR, "insan_temposu": BOOL}, ["x", "y"]), False, False),
+ "telefon_kaydir": ("mobil", "telefon_kaydir", "Telefon ekranini kaydirir: yon (yukari|asagi|sola|saga) veya x1,y1,x2,y2. Dogal insan temposu; finansal ekranlarda engelli", S({"yon": STR, "x1": INT, "y1": INT, "x2": INT, "y2": INT, "sure_ms": INT, "insan_temposu": BOOL}), False, False),
+ "telefon_tus": ("mobil", "telefon_tus", "Telefon sistem tusu: geri | ana_ekran | enter | son_uygulamalar", S({"tus": STR, "insan_temposu": BOOL}, ["tus"]), False, False),
+ "telefon_yazi": ("mobil", "telefon_yazi", "Telefonda odakli alana metin yazar (kart no/IBAN ve odeme ekranlari engelli)", S({"metin": STR, "temizle": BOOL, "insan_temposu": BOOL}, ["metin"]), False, False),
+ "telefon_uygulama": ("mobil", "telefon_uygulama", "Telefon uygulamalari: islem=liste (ara=...), ac veya kapat (paket=...). Magaza/odeme/banka uygulamalari acilmaz", S({"islem": STR, "paket": STR, "ara": STR, "sistem": BOOL}), False, False),
+ "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3940, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
  "katalog_kur": ("ic", "katalog_kur", "skill/plugin/tools/web katalogundaki bir ogeyi proje klasorune (/media/s/PROJELER/<hedef>) guvenle kurar/kopyalar (tur: skill|plugin|tools|web)", S({"tur": STR, "ad": STR, "hedef": STR, "uzerine_yaz": BOOL}, ["tur", "ad", "hedef"]), True, False),
  "web_sayfa_oku": ("ic", "web_sayfa_oku", "Genel internetteki bir http(s) sayfasini headless tarayiciyla (JS renderli) okur; baslik, temiz metin ve ana baglantilari dondurur (ic ag/yerel adresler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),
  "tarayici_ac": ("ic", "tarayici_ac", "Kalici etkileşimli tarayıcı oturumunda genel http(s) adresi açar; başlık, temiz metin ve numaralı tıklanabilir öğeleri döner (SSRF ve finansal/ücretli siteler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),
@@ -246,6 +254,13 @@ VOLTRAN ENVANTERI (kendini anlatirken buna dayan, abartma, uydurma):
      fikri anlayan kisim sensin, ciktiyi fikre gore sen zenginlestir.
      Araclari: talimat_uret, sartname_yaz, netlestir, plan_yaz, gorev_bol,
      talimat_proje_listele, bos_port_oner.
+  11. mobil-mcp (3940): Mobilerun tabanli telefon kontrolu (Redmi 13, dogrudan ADB,
+     Portal APK gerekmez). telefon_durum ve telefon_ekran salt-okunur; telefon_ekran
+     goruntuyu /tmp/voltran-ekran/telefon-*.png olarak kaydeder, ekrani_incele ile
+     dosya_yolu verilerek gorulebilir. telefon_dokun, telefon_kaydir, telefon_tus,
+     telefon_yazi, telefon_uygulama dogal insan temposuyla calisir. Odeme/magaza/
+     banka/satin alma islemleri sert engellidir. scrcpy penceresine tiklamak yerine
+     telefon icin bu araclari kullan.
 - Ortak Hafiza: orijinal 8795'e baglisin (arama + onayli yazma, dersler).
   Voltran kopyasi 3925 kapali; iki hafizaya birden yazilmaz.
 - Modlar: onayli modda yazma/komut/kopyalama/hafiza yazma islerinde
@@ -1235,6 +1250,7 @@ PARALEL_OKUMA_ARACLARI = {
     "skill_ara", "skill_getir", "arac_ara", "plugin_ara",
     "web_sablon_ara", "gozcu_incele", "hafiza_sor", "web_ara",
     "web_incele", "talimat_proje_listele", "bos_port_oner",
+    "telefon_durum", "telefon_ekran",
 }
 _BAGIMLILIK_ISARETI = re.compile(
     r"(\{\{.*?\}\}|\$\{.*?\}|<onceki|onceki[_ ]sonuc|previous[_ ]result)",

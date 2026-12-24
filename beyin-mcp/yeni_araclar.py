@@ -32,6 +32,7 @@ MODUL_LISTESI = [
     ("beyin-mcp", "Beyin", 3936, 3937, "Yonetici beyin (orkestrator)"),
     ("arama-mcp", "Web Arama", 3938, None, "Coklu kaynak web arama"),
     ("talimat-mcp", "Talimat / SpecKit", 3939, None, "Sartname + plan + gorev"),
+    ("mobilerun", "Mobil / Mobilerun", 3940, None, "Telefon kontrolu (Redmi 13, ADB)"),
     ("ortak-hafiza", "Ortak Hafiza (asil)", 8795, None, "Orijinal Ortak Hafiza"),
 ]
 
