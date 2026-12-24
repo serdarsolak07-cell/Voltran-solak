@@ -38,7 +38,7 @@ MODULES = [
     ("kod-mcp", "Kod", 3928, 3929, "Kod yazma/arama (onaylı)"),
     ("gozcu-mcp", "Gözcü", 3930, 3931, "İnceleme + onay kapısı"),
     ("web-mcp", "Web / Şablonlar", 3932, 3933, "171 website şablonu"),
-    ("model-mcp", "Model", 3934, 3935, "7 aktif sağlayıcı"),
+    ("model-mcp", "Model", 3934, 3935, "8 aktif sağlayıcı"),
     ("beyin-mcp", "Beyin", 3936, 3937, "Yönetici beyin (orkestratör)"),
     ("arama-mcp", "Web Arama", 3938, 3938, "Web araması + kaynaklı kısa cevap"),
     ("talimat-mcp", "Talimat / SpecKit", 3939, 3939, "Şartname + plan + görev + talimat üretici"),
@@ -73,6 +73,9 @@ PROVIDERS = [
     {"id": "openrouter", "ad": "OpenRouter", "env": "OPENROUTER_API_KEY",
      "base_env": "OPENROUTER_BASE_URL", "base_url": "https://openrouter.ai/api/v1",
      "model": "deepseek/deepseek-chat", "rol": "Tek anahtarla yüzlerce model", "yerel": False},
+    {"id": "particle", "ad": "Particle 1 (Ücretsiz · OpenRouter)", "env": "PARTICLE_API_KEY",
+     "base_env": "PARTICLE_BASE_URL", "base_url": "https://openrouter.ai/api/v1",
+     "model": "particle-ai/particle-1:free", "rol": "OpenRouter ücretsiz model, ayrı anahtar (günde 50 istek)", "yerel": False},
     {"id": "yerel", "ad": "Yerel (Ollama/LM Studio)", "env": "YEREL_API_KEY",
      "base_env": "YEREL_BASE_URL", "base_url": "http://127.0.0.1:11434/v1",
      "model": "", "rol": "16 GB GPU, internetsiz, veri evde", "yerel": True},
@@ -1052,7 +1055,7 @@ const I18N_EN={
 'Ortak Hafıza':'Shared Memory','Hafıza + ders sistemi v3.2':'Memory + lesson system v3.2',
 'Araçlar':'Tools','200 araç kataloğu':'200-tool catalog','Kod yazma/arama (onaylı)':'Code writing/search (approved)',
 'Gözcü':'Watcher','İnceleme + onay kapısı':'Review + approval gate','Web / Şablonlar':'Web / Templates',
-'171 website şablonu':'171 website templates','7 aktif sağlayıcı':'7 active providers',
+'171 website şablonu':'171 website templates','8 aktif sağlayıcı':'8 active providers',
 'Ana beyin adayı':'Main brain candidate','Ücretsiz kota, görsel/uzun bağlam':'Free quota, vision/long context',
 'Yedek beyin':'Backup brain','Tek anahtarla yüzlerce model':'Hundreds of models with one key',
 'Yerel (Ollama/LM Studio)':'Local (Ollama/LM Studio)','16 GB GPU, internetsiz, veri evde':'16 GB GPU, offline, data stays home',
@@ -1112,7 +1115,7 @@ const I18N_SUB=[
 [/Hafıza \+ ders sistemi/g,'Memory + lesson system'],[/200 araç kataloğu/g,'200-tool catalog'],
 [/Kod yazma\/arama \(onaylı\)/g,'Code writing/search (approved)'],
 [/İnceleme \+ onay kapısı/g,'Review + approval gate'],[/171 website şablonu/g,'171 website templates'],
-[/7 aktif sağlayıcı/g,'7 active providers'],[/çalışıyor/g,'running'],[/kapalı/g,'off'],
+[/8 aktif sağlayıcı/g,'8 active providers'],[/çalışıyor/g,'running'],[/kapalı/g,'off'],
 [/anahtar yok/g,'no key'],[/anahtar var/g,'key set']];
 function trText(t){if(!t||A.dil!=='en')return t;
  const m=t.match(/^(\s*)([\s\S]*?)(\s*)$/);let core=m[2];

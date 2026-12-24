@@ -18,11 +18,20 @@ import model_mcp as m
 
 
 class TestModel(unittest.TestCase):
-    def test_7_aktif(self):
-        self.assertEqual(len(m.ACTIVE), 7)
+    def test_8_aktif(self):
+        self.assertEqual(len(m.ACTIVE), 8)
         ids = [p["id"] for p in m.ACTIVE]
         self.assertEqual(ids, ["deepseek", "gemini", "xai", "nvidia",
-                               "openrouter", "yerel", "anthropic"])
+                               "openrouter", "particle", "yerel", "anthropic"])
+
+    def test_particle_ayri_anahtar(self):
+        p = m.resolve_provider("particle")
+        self.assertEqual(p["env"], ["PARTICLE_API_KEY"])
+        self.assertEqual(p["varsayilan_model"], "particle-ai/particle-1:free")
+        self.assertEqual(p["base_url"], "https://openrouter.ai/api/v1")
+        o = m.resolve_provider("openrouter")
+        self.assertEqual(o["env"], ["OPENROUTER_API_KEY"])
+        self.assertEqual(o["varsayilan_model"], "deepseek/deepseek-chat")
 
     def test_alias(self):
         self.assertEqual(m.resolve_provider("grok")["id"], "xai")

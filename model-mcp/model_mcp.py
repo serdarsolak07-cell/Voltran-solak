@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Voltran model-mcp: 7 aktif model saglayici + 39 profillik katalog.
+"""Voltran model-mcp: 8 aktif model saglayici + 39 profillik katalog.
 
 Python stdlib, bagimliliksiz. Sadece 127.0.0.1 dinler.
 Anahtarlar koda/config'e yazilmaz: ortam degiskeni veya modul yanindaki
@@ -30,7 +30,7 @@ MAX_BODY = 1024 * 1024
 MAX_RESP = 2 * 1024 * 1024
 VERSION = "1.0"
 
-# 7 aktif saglayici (2026-12-23 karari). Sira = yedek zinciri sirasi;
+# 8 aktif saglayici (7 + particle, 2026-12-24). Sira = yedek zinciri sirasi;
 # ucretli Anthropic en sonda, sadece zor islerde.
 ACTIVE = [
     {"id": "deepseek", "ad": "DeepSeek", "protokol": "openai",
@@ -58,6 +58,12 @@ ACTIVE = [
      "varsayilan_model": "deepseek/deepseek-chat",
      "yerel": False, "ucretli": False,
      "rol": "Tek anahtarla yuzlerce model, ucretsizler dahil"},
+    {"id": "particle", "ad": "Particle 1 (Ücretsiz · OpenRouter)", "protokol": "openai",
+     "base_url": "https://openrouter.ai/api/v1",
+     "env": ["PARTICLE_API_KEY"],
+     "varsayilan_model": "particle-ai/particle-1:free",
+     "yerel": False, "ucretli": False,
+     "rol": "OpenRouter ucretsiz model; ayri anahtar, gunde 50 istek (tum :free modellerle ortak), dakikada 20"},
     {"id": "yerel", "ad": "Yerel (Ollama/LM Studio)", "protokol": "openai",
      "base_url": "http://127.0.0.1:11434/v1", "env": ["YEREL_API_KEY"],
      "varsayilan_model": "", "yerel": True, "ucretli": False,
@@ -385,7 +391,7 @@ def tool_sohbet(args):
 def tool_modeller(args):
     p = resolve_provider(args.get("saglayici") or "")
     if not p:
-        raise ValueError("saglayici gerekli (aktif 7'den biri)")
+        raise ValueError("saglayici gerekli (aktif saglayicilardan biri)")
     if not p["yerel"] and args.get("onay") is not True:
         raise ValueError("dis ag cagrisi icin onay=true gerekli")
     key = api_key(p)
@@ -447,7 +453,7 @@ def tool_saglik(args):
 
 TOOLS = {
     "model_saglayicilar": (tool_saglayicilar,
-        "7 aktif saglayici + 39 profillik katalog; anahtar var/yok",
+        "8 aktif saglayici + 39 profillik katalog; anahtar var/yok",
         {"type": "object", "properties": {}}),
     "model_sec": (tool_sec,
         "Goreve gore saglayici onerisi ve yedek zinciri (kod/gorsel/genel/yerel/ucuz/zor)",

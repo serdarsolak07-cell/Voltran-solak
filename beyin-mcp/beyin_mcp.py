@@ -32,7 +32,7 @@ MAX_ADIM = 15          # tek segmentte model cagrisi siniri
 MAX_TOPLAM_ADIM = 60   # gorev basina toplam sinir
 MAX_OTOMATIK_DEVAM = 5 # model erken durursa kendiliginden devam hakki
 GOREV_DIR = ROOT / "durum" / "gorevler"
-SAGLAYICI_SIRA = ["nvidia", "openrouter", "deepseek", "gemini", "xai",
+SAGLAYICI_SIRA = ["nvidia", "openrouter", "particle", "deepseek", "gemini", "xai",
                   "yerel", "anthropic"]  # Serdar karari 2026-12-23: NVIDIA ilk
 BAGLAM_LIMIT = int(os.environ.get("BEYIN_BAGLAM_LIMIT", "16000"))  # token tahmini
 MAX_PARALEL_ARAC = max(1, min(8, int(os.environ.get("BEYIN_MAX_PARALEL_ARAC", "4"))))
