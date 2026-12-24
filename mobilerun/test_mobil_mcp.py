@@ -167,8 +167,8 @@ r1, _ = calistir(m.t_dokun({"x": 500, "y": 1000}))
 r2, _ = calistir(m.t_dokun({"x": 500, "y": 1000}))
 sure = time.monotonic() - t0
 kontrol("insan temposu varsayilan acik", r1["insan_temposu"] is True)
-kontrol("ardisik dokunusta dogal bekleme var", r2["bekleme_sn"] >= 0.3, r2)
-kontrol("sapma sinirli (<=4 px)", all(abs(a - 500) <= 4 and abs(b - 1000) <= 4 for a, b in s.taplar), s.taplar)
+kontrol("ardisik dokunusta dogal bekleme var", r2["bekleme_sn"] >= 0.2, r2)
+kontrol("sapma sinirli (<=3 px)", all(abs(a - 500) <= 3 and abs(b - 1000) <= 3 for a, b in s.taplar), s.taplar)
 try:
     calistir(m.t_dokun({"x": 5000, "y": 10, "insan_temposu": False}))
     kontrol("ekran disi koordinat reddedilir", False)
@@ -180,11 +180,64 @@ try:
 except ValueError:
     kontrol("izinsiz tus reddedilir", True)
 
+
+print("2b) Hizli ekran modu (sahte surucu, arayuz agaci atlanmali)")
+import base64 as _b64
+_PNG = _b64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+
+class SahteEkranSurucu(SahteSurucu):
+    def __init__(self, paket="com.more.lastshelter.gp"):
+        super().__init__(paket=paket)
+        self.goruntu = 0
+
+    async def screenshot(self):
+        self.goruntu += 1
+        return _PNG
+
+
+def hizli_kur(s):
+    sahte_kur(s)
+    sayac = {"ui": 0}
+    async def _ui(d):
+        sayac["ui"] += 1
+        return {"a11y_tree": {"children": d.dugumler}}, d.dugumler, ""
+    m._ui = _ui
+    return sayac
+
+
+kontrol("hizli parametresi semada (varsayilan yok/false)",
+        any(t["name"] == "telefon_ekran" and t["inputSchema"]["properties"].get("hizli", {}).get("type") == "boolean"
+            and "hizli" not in t["inputSchema"].get("required", []) for t in m.ARACLAR))
+kontrol("_TEMPO sikilastirildi", m._TEMPO == {"min_bekleme_ms": 250, "max_bekleme_ms": 750, "sapma_px": 3,
+                                              "mola_adim": 30, "mola_sn": 3}, m._TEMPO)
+
+s = SahteEkranSurucu()
+sayac = hizli_kur(s)
+r, _ = calistir(m.t_ekran({"hizli": True, "resim_ekle": False}))
+kontrol("hizli=True arayuz agaci dokumunu atlar", sayac["ui"] == 0, sayac)
+kontrol("hizli=True ekran goruntusu alir", s.goruntu == 1 and Path(r.get("dosya_yolu", "/yok")).is_file(), r.get("dosya_yolu"))
+kontrol("hizli=True boyut doner", isinstance(r.get("genislik"), int) and isinstance(r.get("yukseklik"), int), r)
+kontrol("hizli=True ondeki uygulama doner", r.get("ondeki_uygulama") == "com.more.lastshelter.gp", r.get("ondeki_uygulama"))
+kontrol("hizli=True finansal_ekran bayragi doner", r.get("finansal_ekran") is False, r.get("finansal_ekran"))
+kontrol("hizli=True ogeler bos ve hizli=True", r.get("ogeler") == [] and r.get("hizli") is True, r)
+kontrol("hizli=True sure_ms doner", isinstance(r.get("sure_ms"), int) and r["sure_ms"] >= 0, r.get("sure_ms"))
+
+s = SahteEkranSurucu(paket="com.android.vending")
+sayac = hizli_kur(s)
+r, _ = calistir(m.t_ekran({"hizli": "true", "resim_ekle": False}))
+kontrol("hizli modda Play Store paketi finansal_ekran=True", sayac["ui"] == 0 and r.get("finansal_ekran") is True, r)
+
+s = SahteEkranSurucu()
+sayac = hizli_kur(s)
+r, _ = calistir(m.t_ekran({"resim_ekle": False}))
+kontrol("varsayilan (hizli yok) arayuz agacini okur", sayac["ui"] == 1 and "hizli" not in r, (sayac, r.get("hizli")))
+
 print("3) Canli salt-okunur (Redmi 13)")
 kontrol("saglik: telefon bagli", s is not None and json.loads(urllib.request.urlopen(URL + "/saglik", timeout=10).read()).get("telefon_bagli") is True)
 sonuc, _ = cagir("telefon_durum")
 kontrol("telefon_durum ok", sonuc.get("ok") is True and sonuc.get("bagli") is True, sonuc)
-kontrol("Redmi 13 listede", any(c["seri"] == "tgbm9hpnlvayylvo" for c in sonuc.get("cihazlar", [])), sonuc.get("cihazlar"))
+kontrol("Redmi 13 listede", any("tgbm9hpnlvayylvo" in c["seri"] for c in sonuc.get("cihazlar", [])), sonuc.get("cihazlar"))
 sonuc, res = cagir("telefon_ekran")
 kontrol("telefon_ekran ok", sonuc.get("ok") is True, sonuc)
 yol = Path(sonuc.get("dosya_yolu", "/yok"))

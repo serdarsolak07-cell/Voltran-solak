@@ -97,10 +97,19 @@ def finansal_paket_yasak_mi(paket):
 
 
 # ---------------------------------------------------------------- insan temposu
-_TEMPO = {"min_bekleme_ms": 350, "max_bekleme_ms": 1100, "sapma_px": 4,
-          "mola_adim": 25, "mola_sn": 4}
+_TEMPO = {"min_bekleme_ms": 250, "max_bekleme_ms": 750, "sapma_px": 3,
+          "mola_adim": 30, "mola_sn": 3}
 _TEMPO_DURUM = {"son_eylem": 0.0, "adim": 0}
 _KILIT = threading.Lock()
+
+
+def _hizli_mi(args):
+    v = (args or {}).get("hizli", False)
+    if v is None:
+        return False
+    if isinstance(v, str):
+        return v.strip().lower() in ("true", "1", "evet", "yes", "on", "hizli")
+    return bool(v)
 
 
 def _insan_mi(args):
@@ -349,6 +358,8 @@ async def t_durum(args):
 
 
 async def t_ekran(args):
+    t0 = time.monotonic()
+    hizli = _hizli_mi(args)
     d = await _surucu(args.get("seri"))
     png = await d.screenshot()
     w, h = _boyut(png)
@@ -363,7 +374,13 @@ async def t_ekran(args):
         except Exception:
             pass
     paket, aktivite = await _on_plan(d)
-    ui, dugumler, hata = await _ui(d)
+    if hizli:
+        # Hizli mod: yavas uiautomator arayuz agaci dokumu ATLANIR; yalnizca
+        # adb screencap + ondeki uygulama (paket/aktivite) alinir. Paket ve
+        # aktivite duzeyindeki finansal/magaza/banka kontrolu aynen calisir.
+        ui, dugumler, hata = None, [], ""
+    else:
+        ui, dugumler, hata = await _ui(d)
     if not paket and ui:
         paket = (ui.get("phone_state") or {}).get("packageName", "")
     ogeler = []
@@ -381,8 +398,11 @@ async def t_ekran(args):
     y, s = _ekran_finansal_mi(paket, aktivite, dugumler)
     sonuc = {"ok": True, "dosya_yolu": str(yol), "genislik": w, "yukseklik": h,
              "ondeki_uygulama": paket, "finansal_ekran": y,
-             "ogeler": ogeler[:60],
+             "ogeler": [] if hizli else ogeler[:60],
              "not": "Koordinatlar telefon pikselidir (genislik x yukseklik). Goruntuyu gormek icin ekrani_incele aracina dosya_yolu verilebilir."}
+    if hizli:
+        sonuc["hizli"] = True
+        sonuc["not"] += " Hizli mod: arayuz agaci okunmadi (ogeler bos); finansal kontrol paket/aktivite duzeyinde yapildi."
     if y:
         sonuc["finansal_sebep"] = s
     if hata:
@@ -398,6 +418,7 @@ async def t_ekran(args):
                 sonuc["not"] += " Ekli kucuk resimdeki koordinati resim_olcek degerine bolerek telefon koordinatina cevir."
         except Exception as e:
             sonuc["resim_hatasi"] = str(e)
+    sonuc["sure_ms"] = int(round((time.monotonic() - t0) * 1000))
     return sonuc, resim
 
 
@@ -571,8 +592,8 @@ ETIKET = {"type": "string", "description": "Dokunulan ogenin bilinen adi/yazisi 
 ARACLAR = [
     {"name": "telefon_durum", "description": "Telefon durumu (salt-okunur): bagli cihazlar, model, ekran boyutu, ondeki uygulama, finansal ekran mi.",
      "inputSchema": {"type": "object", "properties": {"seri": SERI}}},
-    {"name": "telefon_ekran", "description": "Telefon ekran goruntusu alir (salt-okunur). PNG /tmp/voltran-ekran/telefon-*.png olarak kaydedilir, kucultulmus JPEG goruntu ve arayuz ogeleri (metin + merkez koordinat) doner.",
-     "inputSchema": {"type": "object", "properties": {"seri": SERI, "resim_ekle": {"type": "boolean"}}}},
+    {"name": "telefon_ekran", "description": "Telefon ekran goruntusu alir (salt-okunur). PNG /tmp/voltran-ekran/telefon-*.png olarak kaydedilir, kucultulmus JPEG goruntu ve arayuz ogeleri (metin + merkez koordinat) doner. hizli=true ile arayuz agaci atlanir (daha hizli).",
+     "inputSchema": {"type": "object", "properties": {"seri": SERI, "resim_ekle": {"type": "boolean"}, "hizli": {"type": "boolean", "description": "true ise yavas uiautomator arayuz agaci atlanir, yalnizca ekran goruntusu + ondeki uygulama alinir (oyunlar icin hizli; ogeler bos doner, paket duzeyi finansal kontrol aktif kalir). Varsayilan false"}}}},
     {"name": "telefon_dokun", "description": "Telefon ekraninda (x,y) telefon pikseline dokunur. Dogal insan temposu ve sert finansal engel uygulanir.",
      "inputSchema": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "etiket": ETIKET, "insan_temposu": INSAN, "seri": SERI}, "required": ["x", "y"]}},
     {"name": "telefon_kaydir", "description": "Telefon ekranini kaydirir: yon (yukari|asagi|sola|saga) veya x1,y1,x2,y2. Insan temposu + finansal engel.",
@@ -642,7 +663,9 @@ class Isleyici(BaseHTTPRequestHandler):
                 cihazlar = _calistir(_adb_devices(), timeout=10)
             except Exception:
                 cihazlar = []
-            hedef = [c for c in cihazlar if c["seri"] == VARSAYILAN_SERI and c["durum"] == "device"]
+            hedef = [c for c in cihazlar if (c["seri"] == VARSAYILAN_SERI or VARSAYILAN_SERI in c["seri"]) and c["durum"] == "device"]
+            if not hedef:
+                hedef = [c for c in cihazlar if c["durum"] == "device"] if len([c for c in cihazlar if c["durum"] == "device"]) == 1 else []
             self._gonder(200, json.dumps({"ok": True, "servis": "mobil-mcp", "port": PORT,
                                           "telefon_bagli": bool(hedef), "cihazlar": cihazlar,
                                           "portal_apk_gerekli": False}, ensure_ascii=False))
