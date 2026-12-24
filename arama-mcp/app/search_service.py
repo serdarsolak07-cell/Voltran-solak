@@ -24,6 +24,11 @@ SOURCE_LABELS = {
     "hackernews": "HN",
     "openrouter": "OR",
     "searxng": "Web",
+    "openmeteo": "Hava",
+    "gnews": "Haber",
+    "searxng_news": "Haber",
+    "fiyat": "Fiyat",
+    "fiyat_web": "Fiyat-web",
 }
 
 

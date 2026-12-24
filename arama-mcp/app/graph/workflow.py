@@ -182,6 +182,7 @@ class SearchGraph:
 
         merged = self._rank(collected, query, prefs["total_results"], {**(intent or {}), "original": q.original})
         rerank_info = await self._semantic_rerank(merged, q.original or query)
+        merged = self._pin_fresh(merged, q.original or query)
         answer = None
         if prefs.get("answer_enabled", True) and merged:
             from app.answer import synthesize
@@ -324,6 +325,12 @@ class SearchGraph:
             key = url or f"{item.get('source')}:{item.get('id')}"
             if key in unique:
                 existing = unique[key]
+                if item.get("fresh") and not existing.get("fresh"):
+                    # Ayni adres: taze veri kaynagi (or. CoinGecko API) eski web ozetini gecersiz kilar.
+                    unique[key] = {**existing, **item}
+                    continue
+                if existing.get("fresh") and not item.get("fresh"):
+                    continue
                 if float(item.get("stars") or item.get("downloads") or 0) > float(
                     existing.get("stars") or existing.get("downloads") or 0
                 ):
@@ -334,12 +341,21 @@ class SearchGraph:
         # Genel (teknik olmayan) sorgularda web sonuclari one cikar, teknik kaynaklar geri cekilir.
         original = str((intent or {}).get("original") or query or "")
         general = SearchGraph._is_general(original, intent)
+        try:
+            from app.fresh import classify as _fresh_classify
+
+            fresh_kind = _fresh_classify(original) or _fresh_classify(query)
+        except Exception:
+            fresh_kind = None
         scored: list[dict[str, Any]] = []
         for item in unique.values():
             source = str(item.get("source") or "")
             weight = WEIGHTS.get(source.split(":")[0], 0.90)
             web_bonus = 0.0
-            if general:
+            if item.get("fresh") and fresh_kind and item.get("fresh_kind", fresh_kind) == fresh_kind:
+                # Taze kaynak (Open-Meteo / haber / fiyat) ilgili sorguda one cikar.
+                web_bonus = 1.6 if source in {"openmeteo", "fiyat"} else 1.1
+            elif general:
                 if source == "searxng":
                     web_bonus = 0.9 - 0.03 * float(item.get("web_rank") or 0)
                 elif source not in {"wikipedia"}:
@@ -394,6 +410,29 @@ class SearchGraph:
         if SearchGraph._TECH_HINTS.search(text):
             return False
         return bool(SearchGraph._GENERAL_HINTS.search(text))
+
+    @staticmethod
+    def _pin_fresh(merged: list[dict[str, Any]], original: str) -> list[dict[str, Any]]:
+        """Hava/fiyat/haber sorgusunda taze kaynaklari one alir (yeniden siralamadan sonra).
+        Hava: Open-Meteo ilk sirada. Fiyat: CoinGecko/ECB ilk sirada. Haber: taze haberler
+        ilk 6 icinde en az 4 tane olacak sekilde one alinir."""
+        try:
+            from app.fresh import classify
+        except Exception:
+            return merged
+        kind = classify(original)
+        if not kind or not merged:
+            return merged
+        fresh_items = [m for m in merged if m.get("fresh")]
+        if not fresh_items:
+            return merged
+        rest = [m for m in merged if not m.get("fresh")]
+        if kind in {"hava", "fiyat"}:
+            primary = [m for m in fresh_items if m.get("source") in {"openmeteo", "fiyat"}]
+            secondary = [m for m in fresh_items if m.get("source") not in {"openmeteo", "fiyat"}]
+            return primary + secondary + rest
+        head = fresh_items[:4]
+        return head + rest[:2] + fresh_items[4:] + rest[2:]
 
     @staticmethod
     async def _semantic_rerank(merged: list[dict[str, Any]], query: str) -> str:

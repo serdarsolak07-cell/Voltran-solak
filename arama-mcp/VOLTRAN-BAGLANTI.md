@@ -44,3 +44,18 @@ Envantere eklenen satır:
     "arama-mcp": "/media/s/PROJELER/Voltran/arama-mcp/.venv/bin/python /media/s/PROJELER/Voltran/arama-mcp/scripts/mcp_stdio.py",
 
 Not: `mcp_call` dönen metni JSON olarak çözmeye çalışır; arama çıktısı düz metin olduğu için beyin sonucu `{"metin": "..."}` olarak alır.
+
+## 2026-12-24 dort iyilestirme
+
+- Ozet modeli sirasi (app/answer.py, ARAMA_ANSWER_MODELS):
+  qwen3-8b-abliterated:latest, qwen3-4b-abliterated:latest, llama3.2:1b, qwen2.5:0.5b.
+  Ilk kurulu kullanilir, hata olursa sonraki. Sicaklik ARAMA_ANSWER_TEMPERATURE=0.1.
+  Sayi dogrulamasi: kaynakta olmayan sayi varsa yeniden uretim, sonra cikarimsal cevap.
+- Taze kaynak kanali "guncel" (app/fresh.py): hava=Open-Meteo,
+  haber=Google News RSS + SearXNG news (day/week), fiyat=CoinGecko + Frankfurter/ECB + SearXNG taze web.
+- Beyin (beyin-mcp/beyin_mcp.py):
+  - Panel adimi: '🔎 Web araması: "kelimeler" → N kaynak', '🔍 Web inceleme: "baslik" (adres)'.
+  - Modele giden web_ara sonucu: "WEB ARAMA SONUCU — aranan kelimeler", arama cevabi,
+    "KAYNAKLAR" listesi [n] baslik / adres / ozet, numarayi koruma kurali.
+  - Son cevap: "Kaynaklar:" listesi [n] Baslik - URL olarak beyin tarafindan duzeltilir.
+  - Ayni gorevde sonraki aramalar [B1], [C1] onekli.

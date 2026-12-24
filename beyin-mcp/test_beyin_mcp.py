@@ -40,7 +40,7 @@ print("OK envanter/soru testleri")
 assert b.SAGLAYICI_SIRA[0] == "nvidia"
 assert b.SAGLAYICI_SIRA[1] == "openrouter"
 for parca in ("INTERNET", "curl/wget", "git clone", "tarayici modulu HENUZ YOK",
-              "web\n  arama araci"):
+              "web_ara araci VAR"):
     assert parca in b.SISTEM, parca
 # gorev_sil: sadece verilen oturum kaydi + gunluk satiri silinir
 import json as _json, tempfile as _tf

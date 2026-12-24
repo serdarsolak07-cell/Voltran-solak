@@ -340,3 +340,66 @@ Modüler ajan sistemi projesi. Parçalar: /media/s/PROJELER/parca-deposu
 - Eski metinler guncellendi (panelde sifre olmamasi kisisel Tailscale agi icin
   Serdar'in tercihi). Web arama araci simdilik eklenmedi (arama-ajan ayri
   incelenecek).
+
+## 2026-12-24 talimat-mcp baglantisi
+- speckit-unsloth -> Voltran/talimat-mcp tasindi, port 3939 (panel+MCP, localhost).
+- Beyne 7 arac eklendi (toplam 25): talimat_uret, sartname_yaz, netlestir,
+  plan_yaz, gorev_bol, talimat_proje_listele, bos_port_oner. Yazma araclari
+  onayli modda onay ister. Panel modul listesi, calistir/durdur, autostart ve
+  gozetmen listelerine eklendi. Beyin SISTEM metnindeki eski "arama araci yok"
+  satiri duzeltildi (web_ara var, tarayici modulu yok).
+- Test: saglik 3939 ok, tools/list 7 arac, talimat_uret test projesi uretti
+  (talimat-mcp/specs/voltran-baglanti-testi/), beyin health arac_sayisi=25,
+  moduller.talimat=true, panel 200. Eski bagimsiz 8793 sunucusu kapatildi.
+- Sinir: uretim kural tabanli sablon; model zekasi yok, ciktiyi beyin modeli
+  fikre gore zenginlestirmeli.
+
+## 2026-12-24 otomatik paralel/sirali arac yurutme
+- Beyin kuyrugu otomatik gruplanir: bagimsiz okuma/arama araclari en cok
+  4'u ayni anda paralel (BEYIN_MAX_PARALEL_ARAC ile 1-8), yazma/komut/
+  kopyalama/hafiza-talimat yazma ve onay isteyen cagrilar bariyer olup
+  sirayla calisir. web_incele/web_ara, birebir tekrar ve onceki cagri
+  isareti bagimli sayilir. Sonuclar modele orijinal sirayla islenir;
+  gozcu/onay akisi degismedi. Panel adimlarinda "paralel calisti" gorunur.
+- Test: beyin-mcp/test_paralel_arac.py OK (3 okuma ayni anda, onay
+  bariyeri, hata izolasyonu); test_coklu_ve_durdur + test_gozcu_kontrol OK.
+  Canli: kod_ara+plugin_ara+web_sablon_ara paralel, sira korundu.
+  Beyin yeniden baslatildi, health ok (25 arac, 10 modul).
+- Sinir: paralellik yalniz okuma/arama; bagimsiz yazmalar da guvenlik
+  icin sirali. Calisan paralel grubun ortasinda Durdur, grup bitince
+  etkili olur (MCP cagrisi yariyolda kesilmez).
+
+## 2026-12-24 arama-mcp dort iyilestirme
+- Ozet modeli: ARAMA_ANSWER_MODELS sirasi
+  qwen3-8b-abliterated:latest -> qwen3-4b-abliterated:latest (eski) -> llama3.2:1b -> qwen2.5:0.5b.
+  Ilk kurulu model kullanilir; hata verirse siradaki denenir. 14B secilmedi: Unsloth
+  ekran kartinda ~8,7 GB tuttugu icin 14B sigmazdi; 8B ~5,8 GB (%82 GPU / %18 CPU).
+  Sicaklik 0.1 (ARAMA_ANSWER_TEMPERATURE). Istem: sayilar yalnizca kaynaklardan,
+  sayi iceren cumlede [n], celiskide taze kaynak esas, Turkce soruya Turkce cevap.
+  Cevaptaki sayi kaynaklarda yoksa bir kez yeniden uretilir; yine tutmazsa ilk
+  kaynagin metni oldugu gibi [1] ile verilir (extractive).
+- Taze kaynaklar (yeni kanal "guncel", app/fresh.py; anahtar gerektirmez):
+  hava -> Open-Meteo; haber -> Google News RSS (son 3 gun) + SearXNG haber
+  kategorisi (time_range=day, olmazsa week); fiyat -> CoinGecko (kripto),
+  Frankfurter/ECB (doviz), SearXNG taze web (time_range=week/month).
+  Dis istekler SSRF korumali safe_get ile yapilir. Hava/haber/fiyat sorgularinda
+  taze kaynaklar one alinir. Ayni adresli eski web ozeti yerine taze veri tutulur.
+- Panel adimi: beyin web_ara cagirinca adimlarda
+  '🔎 Web araması: "aranan kelimeler" → N kaynak' gorunur (derin aramada "(derin)").
+  web_incele: '🔍 Web inceleme: "baslik" (adres)'.
+- Kaynak numaralari: beyin web_ara sonucunu modele okunur bicimde verir
+  (arama cevabi + ayni numaralarla [n] baslik / adres / ozet listesi). Sistem
+  isteminde numara koruma kurali var. Son cevapta govdede gecen [n] numaralari
+  icin "Kaynaklar:" listesi kayitli baslik + URL ile beyin tarafindan yazilir
+  (model URL yerine yayinci adi yazsa bile). Ayni gorevde 2. aramadan itibaren
+  numaralar [B1], [C1] diye oneklenir.
+- Test: arama-mcp 34 kontrol gecti. Beyin MCP (beyin_gorev) uctan uca:
+  Lyon hava sorusu -> adim '🔎 Web araması: "Lyon bugün hava durumu" → 12 kaynak',
+  cevap 5,7 / 10,1 / 5,3 °C [1] + Kaynaklar [1] Open-Meteo URL.
+  Fransa haber sorusu -> adim '🔎 Web araması (derin): ...', cevap [2][3][4][5][6][9]
+  + Kaynaklar listesi URL'lerle. test_beyin_mcp eski "web arama araci" ifadesi
+  yuzunden kaliyordu; beklenen metin "web_ara araci VAR" olarak guncellendi.
+- Sinir: Google News baglantilari news.google.com yonlendirme adresleri; ECB kuru
+  gunluk referans kuru; beyin bazen aramayi Ingilizce kelimelerle yapar
+  ("Paris weather forecast tomorrow"); test gorevleri beyin kayitlarinda kaldi
+  (silinmedi).

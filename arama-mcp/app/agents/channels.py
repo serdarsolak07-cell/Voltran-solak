@@ -90,6 +90,7 @@ CHANNELS: tuple[Channel, ...] = (
     Channel("wikipedia", "Wikipedia", "docs", "Ansiklopedik arka plan", "Bilgi"),
     Channel("hackernews", "Hacker News", "community", "Teknik topluluk tartışmaları", "Topluluk", False),
     Channel("searxng", "Web (SearXNG)", "web", "Genel web araması: yerel SearXNG (127.0.0.1:18080)", "Web"),
+    Channel("guncel", "Güncel (hava/haber/fiyat)", "fresh", "Hava: Open-Meteo · Haber: Google News RSS + SearXNG haber (son 1 gün) · Fiyat: CoinGecko, ECB kuru, taze web", "Web"),
 )
 
 WEIGHTS: dict[str, float] = {
@@ -112,6 +113,12 @@ WEIGHTS: dict[str, float] = {
     "hackernews": 0.60,
     "custom": 0.90,
     "searxng": 1.05,
+    "guncel": 1.10,
+    "openmeteo": 1.20,
+    "gnews": 1.05,
+    "searxng_news": 1.05,
+    "fiyat": 1.20,
+    "fiyat_web": 1.00,
 }
 
 ATOM = "{http://www.w3.org/2005/Atom}"
@@ -155,6 +162,18 @@ class ChannelRegistry:
         return [c for c in CHANNELS if source_map.get(c.id, c.default)]
 
     async def search_one(self, channel_id: str, q: SearchQuery) -> list[dict[str, Any]]:
+        if channel_id == "guncel":
+            # Taze kaynaklar yalnizca hava/haber/fiyat sorgularinda sonuc dondurur.
+            from app import fresh
+
+            text = (getattr(q, "original", "") or q.query or "").strip()
+            kind = fresh.classify(text) or fresh.classify(q.query or "")
+            if not kind:
+                return []
+            items = await fresh.fetch(kind, text)
+            for item in items:
+                item.setdefault("fresh_kind", kind)
+            return items
         if channel_id == "searxng":
             # Genel web: sorgunun kısaltılmış yedekleriyle tekrar arama yapma.
             items = await self._ch_searxng(q)
