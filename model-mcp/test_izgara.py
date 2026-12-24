@@ -34,7 +34,7 @@ print("OK 1: izgara kopyasi olustu, boyut korundu, orijinal degismedi:", grid.na
 GORSEL_KOK_ESKI = m.GORSEL_KOK
 m.GORSEL_KOK = tmp
 gonderilen = {}
-def sahte_chat(provider, model, messages, max_tokens, temperature, tools=None):
+def sahte_chat(provider, model, messages, max_tokens, temperature, tools=None, timeout=None):
     gonderilen["messages"] = messages
     return "El simgesi yaklasik (960, 540).", {}, []
 m.chat_once = sahte_chat

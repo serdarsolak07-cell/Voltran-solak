@@ -232,7 +232,7 @@ def http_json(url, payload=None, headers=None, timeout=None):
     return json.loads(raw.decode("utf-8", "replace"))
 
 
-def chat_once(provider, model, messages, max_tokens, temperature, tools=None):
+def chat_once(provider, model, messages, max_tokens, temperature, tools=None, timeout=None):
     key = api_key(provider)
     if not key and not provider["yerel"]:
         raise ValueError(f"{provider['id']}: anahtar yok "
@@ -270,7 +270,7 @@ def chat_once(provider, model, messages, max_tokens, temperature, tools=None):
     if temperature is not None:
         payload["temperature"] = temperature
     headers = {"Authorization": f"Bearer {key}"} if key else {}
-    data = http_json(base + "/chat/completions", payload, headers)
+    data = http_json(base + "/chat/completions", payload, headers, timeout=timeout)
     choice = (data.get("choices") or [{}])[0]
     msg = choice.get("message") or {}
     text = msg.get("content") or ""
@@ -852,6 +852,61 @@ GORSEL_ZINCIR = [
     ("openrouter", "qwen/qwen3-vl-8b-instruct"),
     ("nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b"),
 ]
+# Hibrit yonlendirme (2026-12-25): bulut (hizli, ~2 sn) + yerel GPU (Ollama, $0).
+# mod="hibrit" (varsayilan): gpt-4o-mini (kisa zaman asimi) -> yerel qwen3-vl -> bulut qwen -> nemotron
+# mod="yerel": yerel qwen3-vl -> gpt-4o-mini -> bulut qwen
+# mod="bulut": gpt-4o-mini -> bulut qwen -> nemotron
+GORSEL_YEREL_SAGLAYICI = "ollama_yerel"
+GORSEL_MODLAR = ("hibrit", "yerel", "bulut")
+GORSEL_VARSAYILAN_MOD = "hibrit"
+
+
+def _gorsel_sayi(ad, varsayilan):
+    try:
+        return float(os.environ.get(ad) or varsayilan)
+    except ValueError:
+        return float(varsayilan)
+
+
+def gorsel_yerel_model():
+    return (os.environ.get("GORSEL_YEREL_MODEL") or "qwen3-vl:8b-instruct").strip()
+
+
+def ollama_url():
+    return (os.environ.get("OLLAMA_URL") or "http://127.0.0.1:11434").strip().rstrip("/")
+
+
+def gorsel_zincir(mod):
+    yerel = (GORSEL_YEREL_SAGLAYICI, gorsel_yerel_model())
+    gpt, qwen, nemo = GORSEL_ZINCIR
+    if mod == "yerel":
+        return [yerel, gpt, qwen]
+    if mod == "bulut":
+        return [gpt, qwen, nemo]
+    return [gpt, yerel, qwen, nemo]
+
+
+def gorsel_mod_sec(args):
+    mod = str(args.get("mod") or os.environ.get("GORSEL_MOD") or GORSEL_VARSAYILAN_MOD).strip().lower()
+    if mod not in GORSEL_MODLAR:
+        raise ValueError("mod 'hibrit', 'yerel' veya 'bulut' olmali")
+    return mod
+
+
+def ollama_gorsel_cagir(model, sistem, kullanici_metin, b64, timeout):
+    """Yerel Ollama /api/chat gorsel cagrisi (stream kapali, 15 dk bellekte tutar)."""
+    payload = {
+        "model": model,
+        "stream": False,
+        "keep_alive": "15m",
+        "messages": [
+            {"role": "system", "content": sistem},
+            {"role": "user", "content": kullanici_metin, "images": [b64]},
+        ],
+        "options": {"temperature": 0.1, "num_predict": 900},
+    }
+    data = http_json(ollama_url() + "/api/chat", payload, timeout=timeout)
+    return str(((data or {}).get("message") or {}).get("content") or "")
 GORSEL_SISTEM = (
     "Sen bir ekran goruntusu inceleme yardimcisisin. Ekranda ne oldugunu dogru ve "
     "kisa anlat: acik pencereler ve uygulamalar, dugmeler ve tiklanabilir ogeler, "
@@ -1003,7 +1058,8 @@ def gorsel_incele(args):
     except Exception:
         izgara_yolu = None  # izgara cizilemezse ham goruntuyle devam
     data_url, boyut = gorsel_hazirla(izgara_yolu or yol)
-    zincir = list(GORSEL_ZINCIR)
+    mod = gorsel_mod_sec(args)
+    zincir = gorsel_zincir(mod)
     istenen_s = str(args.get("saglayici") or "").strip()
     istenen_m = str(args.get("model") or "").strip()
     if istenen_s:
@@ -1025,25 +1081,36 @@ def gorsel_incele(args):
             {"type": "image_url", "image_url": {"url": data_url}},
         ]},
     ]
+    kullanici_metin = messages[1]["content"][0]["text"]
+    b64 = data_url.split(",", 1)[1]
+    bulut_kisa = _gorsel_sayi("GORSEL_BULUT_ZAMAN_ASIMI", 8)
+    yerel_zaman = _gorsel_sayi("GORSEL_YEREL_ZAMAN_ASIMI", 25)
     hatalar = []
     t_bas = time.time()
-    for pid, model in zincir:
-        p = ACTIVE_BY_ID.get(pid)
-        if not p or (not api_key(p) and not p["yerel"]):
-            hatalar.append({"saglayici": pid, "model": model, "hata": "anahtar yok"})
-            continue
+    for sira, (pid, model) in enumerate(zincir):
         t0 = time.time()
         try:
-            text, _, _ = chat_once(p, model, messages, 900, 0.1)
+            if pid == GORSEL_YEREL_SAGLAYICI:
+                text = ollama_gorsel_cagir(model, GORSEL_SISTEM, kullanici_metin, b64, yerel_zaman)
+            else:
+                p = ACTIVE_BY_ID.get(pid)
+                if not p or (not api_key(p) and not p["yerel"]):
+                    hatalar.append({"saglayici": pid, "model": model, "hata": "anahtar yok"})
+                    continue
+                # Hibritte birincil bulut takilirsa hemen yerele gecilsin diye kisa esik
+                zaman = bulut_kisa if (mod == "hibrit" and sira == 0) else None
+                text, _, _ = chat_once(p, model, messages, 900, 0.1, timeout=zaman)
         except Exception as exc:
             hatalar.append({"saglayici": pid, "model": model, "hata": mask(exc)[:200]})
             continue
         if not (text or "").strip():
             hatalar.append({"saglayici": pid, "model": model, "hata": "bos cevap"})
             continue
-        return {"ok": True, "yanit": text.strip(), "saglayici": pid, "model": model,
+        return {"ok": True, "yanit": text.strip(), "mod": mod,
+                "saglayici": pid, "model": model,
                 "sure_ms": int((time.time() - t0) * 1000),
                 "toplam_sure_ms": int((time.time() - t_bas) * 1000),
+                "yedek_kullanildi": sira > 0,
                 "orijinal_boyut": boyut, "dosya": str(yol), "denenenler": hatalar,
                 "izgara_dosya": str(izgara_yolu) if izgara_yolu else None}
     raise ValueError("hicbir gorsel model cevap vermedi: " + json.dumps(hatalar, ensure_ascii=False))

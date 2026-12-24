@@ -1251,7 +1251,7 @@ def tool_ekrani_incele(args):
     if not soru:
         soru = "Ekranda ne var? Acik pencereleri, dugmeleri ve onemli yazilari anlat."
     govde = {"dosya_yolu": str(yol), "soru": soru}
-    for k in ("saglayici", "model"):
+    for k in ("saglayici", "model", "mod"):
         if args.get(k):
             govde[k] = str(args[k])
     import urllib.request
@@ -1286,9 +1286,11 @@ def tool_ekrani_incele(args):
         "yeni_cekim": yeni_cekim,
         "soru": soru,
         "aciklama": sarili,
+        "mod": cevap.get("mod"),
         "saglayici": cevap.get("saglayici"),
         "model": cevap.get("model"),
         "sure_ms": cevap.get("sure_ms"),
+        "yedek_kullanildi": cevap.get("yedek_kullanildi"),
         "toplam_ms": int((time.time() - t0) * 1000),
         "orijinal_boyut": cevap.get("orijinal_boyut"),
         "yedek_denemeleri": cevap.get("denenenler") or [],
