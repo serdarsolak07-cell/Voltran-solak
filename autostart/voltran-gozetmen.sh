@@ -24,6 +24,7 @@ MODS=(
   "gozcu-mcp:.run/gozcu-mcp.pid"
   "web-mcp:.run/web-mcp.pid"
   "model-mcp:.run/model-mcp.pid"
+  "arama-mcp:.run/arama-mcp.pid"
   "beyin-mcp:.run/beyin-mcp.pid"
 )
 

@@ -36,3 +36,8 @@ website-templates/
 gecici-ui/
 **/durum/
 ortak-hafiza/yedek*/
+
+# arama-mcp kopyasinin yerel dosyalari ve duzenleme yedekleri
+*.yedek-*
+*.durduruldu
+arama-mcp/.venv-kurulum.log

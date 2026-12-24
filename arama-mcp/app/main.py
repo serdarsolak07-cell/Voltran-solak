@@ -26,7 +26,7 @@ STATIC = Path(__file__).resolve().parent / "static"
 app = FastAPI(title="AramaAjan", version="1.2.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$",
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["Mcp-Session-Id"],
@@ -386,7 +386,8 @@ async def get_settings() -> dict[str, Any]:
 
 
 @app.put("/api/settings")
-async def put_settings(body: SettingsIn) -> dict[str, Any]:
+async def put_settings(body: SettingsIn, request: Request) -> dict[str, Any]:
+    _require_settings_token(request)
     current = graph.preferences()
     patch = {k: v for k, v in body.model_dump().items() if v is not None}
     if "sources" in patch:
@@ -397,12 +398,30 @@ async def put_settings(body: SettingsIn) -> dict[str, Any]:
 
 
 @app.post("/api/settings/reset")
-async def reset_settings() -> dict[str, Any]:
+async def reset_settings(request: Request) -> dict[str, Any]:
+    _require_settings_token(request)
     from app.preferences import defaults_for
 
     defaults = normalize(defaults_for(channel_catalog()), channel_defaults())
     store.save_settings(defaults)
     return {"ok": True, "settings": defaults}
+
+
+async def _check_custom_url(template: str) -> None:
+    from app.agents.custom import CustomSourceRunner
+    from app.ssrf import SSRFBlocked, check_url
+
+    try:
+        await check_url(CustomSourceRunner._build_url(template, "test", 1))
+    except SSRFBlocked as exc:
+        raise HTTPException(400, f"iç ağ adresi özel kaynak olarak eklenemez: {exc}") from exc
+
+
+def _require_settings_token(request: Request) -> None:
+    """mcp_auth_token tanımlıysa ayar/özel kaynak değiştiren HTTP uçları token ister."""
+    token = (graph.preferences().get("mcp_auth_token") or "").strip()
+    if token and not mcp.authorization_ok(graph.preferences(), request.headers.get("authorization")):
+        raise HTTPException(401, "yetkisiz istek", headers={"WWW-Authenticate": "Bearer"})
 
 
 def _clean_source(body: CustomSourceIn) -> dict[str, Any]:
@@ -432,30 +451,36 @@ def _clean_source(body: CustomSourceIn) -> dict[str, Any]:
 
 
 @app.post("/api/sources/custom")
-async def create_custom_source(body: CustomSourceIn) -> dict[str, Any]:
+async def create_custom_source(body: CustomSourceIn, request: Request) -> dict[str, Any]:
+    _require_settings_token(request)
     payload = _clean_source(body)
+    await _check_custom_url(payload["url_template"])
     saved = store.upsert_custom_source(payload)
     return {"ok": True, "source": saved, "custom_sources": store.list_custom_sources()}
 
 
 @app.put("/api/sources/custom/{source_id}")
-async def update_custom_source(source_id: str, body: CustomSourceIn) -> dict[str, Any]:
+async def update_custom_source(source_id: str, body: CustomSourceIn, request: Request) -> dict[str, Any]:
+    _require_settings_token(request)
     if not store.get_custom_source(source_id):
         raise HTTPException(404, "kaynak bulunamadı")
     payload = _clean_source(body)
+    await _check_custom_url(payload["url_template"])
     payload["id"] = source_id
     saved = store.upsert_custom_source(payload)
     return {"ok": True, "source": saved, "custom_sources": store.list_custom_sources()}
 
 
 @app.delete("/api/sources/custom/{source_id}")
-async def delete_custom_source(source_id: str) -> dict[str, Any]:
+async def delete_custom_source(source_id: str, request: Request) -> dict[str, Any]:
+    _require_settings_token(request)
     removed = store.delete_custom_source(source_id)
     return {"ok": removed, "custom_sources": store.list_custom_sources()}
 
 
 @app.post("/api/sources/custom/test")
-async def test_custom_source(body: CustomTestIn) -> dict[str, Any]:
+async def test_custom_source(body: CustomTestIn, request: Request) -> dict[str, Any]:
+    _require_settings_token(request)
     payload = _clean_source(body)
     runner = CustomSourceRunner()
     try:

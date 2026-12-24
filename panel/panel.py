@@ -40,6 +40,7 @@ MODULES = [
     ("web-mcp", "Web / Şablonlar", 3932, 3933, "171 website şablonu"),
     ("model-mcp", "Model", 3934, 3935, "7 aktif sağlayıcı"),
     ("beyin-mcp", "Beyin", 3936, 3937, "Yönetici beyin (orkestratör)"),
+    ("arama-mcp", "Web Arama", 3938, 3938, "Web araması + kaynaklı kısa cevap"),
 ]
 STDIO = {
     "skill-mcp": "bash /media/s/PROJELER/Voltran/skill-mcp/scripts/mcp.sh",
@@ -51,6 +52,7 @@ STDIO = {
     "web-mcp": "bash /media/s/PROJELER/Voltran/web-mcp/scripts/mcp.sh",
     "model-mcp": "bash /media/s/PROJELER/Voltran/model-mcp/scripts/mcp.sh",
     "beyin-mcp": "bash /media/s/PROJELER/Voltran/beyin-mcp/scripts/mcp.sh",
+    "arama-mcp": "/media/s/PROJELER/Voltran/arama-mcp/.venv/bin/python /media/s/PROJELER/Voltran/arama-mcp/scripts/mcp_stdio.py",
 }
 PROVIDERS = [
     {"id": "deepseek", "ad": "DeepSeek", "env": "DEEPSEEK_API_KEY",

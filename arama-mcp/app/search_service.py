@@ -23,6 +23,7 @@ SOURCE_LABELS = {
     "wikipedia": "Wiki",
     "hackernews": "HN",
     "openrouter": "OR",
+    "searxng": "Web",
 }
 
 
@@ -67,6 +68,11 @@ def format_results(payload: dict[str, Any]) -> str:
     if not results:
         lines.append("Sonuç bulunamadı. Sorguyu daha spesifik dener misin?")
         return "\n".join(lines)
+    answer = payload.get("answer") or {}
+    if isinstance(answer, dict) and answer.get("text"):
+        lines.append("")
+        lines.append("Cevap: " + str(answer["text"]).strip())
+        lines.append("")
     lines.append(f"{len(results)} sonuç:")
     for index, item in enumerate(results[:12], 1):
         extra = ""
@@ -74,7 +80,10 @@ def format_results(payload: dict[str, Any]) -> str:
             extra = f" ★{item['stars']}"
         elif item.get("downloads"):
             extra = f" ↓{item['downloads']}"
-        lines.append(f"{index}. [{label_for(item)}] {item.get('title')}{extra}\n   {item.get('url')}")
+        lines.append(f"[{index}] [{label_for(item)}] {item.get('title')}{extra}\n   {item.get('url')}")
+        snippet = " ".join(str(item.get("summary") or "").split())
+        if snippet:
+            lines.append(f"   {snippet[:240]}")
         if item.get("ollama_hint"):
             lines.append(f"   Ollama: {item['ollama_hint']}")
     lines.append("Kartlardan linki kopyalayabilir, inceleyebilir veya boyutu uygunsa indirebilirsin.")

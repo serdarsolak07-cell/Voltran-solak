@@ -205,6 +205,55 @@ class IntentAgent:
         "sikistirilmis": "gguf",
         "sıkıştırılmış": "gguf",
         "quant": "gguf",
+        # genel web / günlük sorgular
+        "hava": "weather",
+        "durumu": "",
+        "haber": "news",
+        "haberleri": "news",
+        "fiyat": "price",
+        "fiyatı": "price",
+        "fiyati": "price",
+        "tarif": "recipe",
+        "tarifi": "recipe",
+        "nedir": "",
+        "nasıl": "how",
+        "nasil": "how",
+        "nerede": "where",
+        "bugün": "today",
+        "bugun": "today",
+        "yarın": "tomorrow",
+        "görsel": "image",
+        "gorsel": "image",
+        "resim": "image",
+        "video": "video",
+        "müzik": "music",
+        "muzik": "music",
+        "oyun": "game",
+        "arama": "search",
+        "motoru": "engine",
+        "veri": "data",
+        "verisi": "data",
+        "kümesi": "dataset",
+        "veritabanı": "database",
+        "sunucu": "server",
+        "uygulama": "application",
+        "uygulaması": "application",
+        "kütüphane": "library",
+        "kutuphane": "library",
+        "araç": "tool",
+        "aracı": "tool",
+        "hızlı": "fast",
+        "hizli": "fast",
+        "ücretsiz": "free",
+        "ucretsiz": "free",
+        "açık": "open",
+        "kaynak": "source",
+        "belge": "document",
+        "doküman": "document",
+        "makale": "paper",
+        "sesli": "voice",
+        "asistan": "assistant",
+        "asistanı": "assistant",
     }
 
     DOMAIN = (
@@ -269,7 +318,9 @@ class IntentAgent:
             t = raw.lower()
             if t in stop or len(t) < 2:
                 continue
-            tokens.append(cls._TR_EN.get(t, raw))
+            mapped = cls._TR_EN.get(t, raw)
+            if mapped and mapped.lower() not in {x.lower() for x in tokens}:
+                tokens.append(mapped)
         return " ".join(tokens[:12]).strip()
 
     @staticmethod

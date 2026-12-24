@@ -125,6 +125,10 @@ class SearchGraph:
             limit=limit,
             min_stars=prefs["min_stars"],
             deep=deep,
+            original=next(
+                (str(mm.get("content") or "") for mm in reversed(messages) if mm.get("role") == "user"),
+                query,
+            ).strip()[:300],
         )
 
         enabled_map = dict(prefs["sources"])
@@ -176,7 +180,13 @@ class SearchGraph:
                 or i.get("kind") not in {"repo", "package"}
             ]
 
-        merged = self._rank(collected, query, prefs["total_results"], intent)
+        merged = self._rank(collected, query, prefs["total_results"], {**(intent or {}), "original": q.original})
+        rerank_info = await self._semantic_rerank(merged, q.original or query)
+        answer = None
+        if prefs.get("answer_enabled", True) and merged:
+            from app.answer import synthesize
+
+            answer = await synthesize(q.original or query, merged)
         yield self._event("merge_rank", "ok", {
             "count": len(merged),
             "raw": len(collected),
@@ -200,6 +210,8 @@ class SearchGraph:
                 "results": merged,
                 "errors": errors,
                 "sources": per_source_counts,
+                "answer": answer,
+                "rerank": rerank_info,
                 "deep": deep,
                 "elapsed": round(time.time() - t0, 3),
             },
@@ -319,10 +331,19 @@ class SearchGraph:
                 continue
             unique[key] = item
 
+        # Genel (teknik olmayan) sorgularda web sonuclari one cikar, teknik kaynaklar geri cekilir.
+        original = str((intent or {}).get("original") or query or "")
+        general = SearchGraph._is_general(original, intent)
         scored: list[dict[str, Any]] = []
         for item in unique.values():
             source = str(item.get("source") or "")
             weight = WEIGHTS.get(source.split(":")[0], 0.90)
+            web_bonus = 0.0
+            if general:
+                if source == "searxng":
+                    web_bonus = 0.9 - 0.03 * float(item.get("web_rank") or 0)
+                elif source not in {"wikipedia"}:
+                    weight -= 0.35
             popularity = float(
                 item.get("stars") or item.get("downloads") or item.get("likes") or item.get("score") or 0
             )
@@ -334,23 +355,104 @@ class SearchGraph:
             scored.append(
                 {
                     **item,
-                    "score": round(weight + pop * 0.9 + relevance * 1.6 + task_bonus, 3),
+                    "score": round(weight + pop * 0.9 + relevance * 1.6 + task_bonus + web_bonus, 3),
                     "match": round(relevance, 2),
                 }
             )
         scored.sort(key=lambda x: -float(x.get("score") or 0))
-        # guarana: her kaynaktan en az bir sonuç üst sıralarda görünsün
-        top: list[dict[str, Any]] = []
-        seen_sources: set[str] = set()
-        leftovers: list[dict[str, Any]] = []
+        # Sınırlı çeşitlilik: puan sırası korunur; ilk 10 sonuçta aynı kaynaktan
+        # en fazla 4 sonuç olur (eskiden her kaynaktan bir sonuç en üste alınıyordu).
+        head_size, per_source_cap = 10, 4
+        head: list[dict[str, Any]] = []
+        deferred: list[dict[str, Any]] = []
+        counts: dict[str, int] = {}
         for item in scored:
             src = str(item.get("source") or "")
-            if src in seen_sources:
-                leftovers.append(item)
-                continue
-            seen_sources.add(src)
-            top.append(item)
-        return (top + leftovers)[:total]
+            if len(head) < head_size and counts.get(src, 0) < per_source_cap:
+                counts[src] = counts.get(src, 0) + 1
+                head.append(item)
+            else:
+                deferred.append(item)
+        return (head + deferred)[:total]
+
+    _GENERAL_HINTS = re.compile(
+        r"\b(hava|durumu|weather|haber|haberleri|news|fiyat|fiyatı|price|tarif|tarifi|recipe|"
+        r"nedir|nasıl|nasil|kimdir|nerede|kaç|saat|maç|skor|sonuçları|sonuclari|bugün|bugun|"
+        r"yarın|dolar|euro|borsa|film|dizi|otel|uçak|ucak|bilet|eczane|nöbetçi)\b",
+        re.I,
+    )
+    _TECH_HINTS = re.compile(
+        r"\b(model|models|modeli|gguf|lora|repo|github|huggingface|python|rust|npm|crate|"
+        r"docker|ollama|dataset|kod|code|library|kütüphane|api|mcp|llm|embedding|rag|"
+        r"fine-?tune|training|eğitim|agent|ajan)\b",
+        re.I,
+    )
+
+    @staticmethod
+    def _is_general(original: str, intent: dict[str, Any] | None) -> bool:
+        text = original or ""
+        if SearchGraph._TECH_HINTS.search(text):
+            return False
+        return bool(SearchGraph._GENERAL_HINTS.search(text))
+
+    @staticmethod
+    async def _semantic_rerank(merged: list[dict[str, Any]], query: str) -> str:
+        """İlk sonuçları bge-m3 (Ollama) ile yeniden sıralar; yavaşsa/hata olursa dokunmaz."""
+        import os
+
+        import httpx
+
+        if os.environ.get("ARAMA_SEMANTIC_RERANK", "1") == "0" or len(merged) < 2 or not query:
+            return "lexical"
+        n = min(len(merged), 24)
+        # Sicakken ~0.1 sn; soguk yuklemede ~3 sn. Butce soguk yuklemeyi de kapsar.
+        budget = float(os.environ.get("ARAMA_RERANK_TIMEOUT", "6"))
+        docs = [
+            f"{it.get('title') or ''}. {str(it.get('summary') or '')[:300]}"
+            for it in merged[:n]
+        ]
+        base = os.environ.get("ARAMA_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+        try:
+            async with httpx.AsyncClient(timeout=budget) as client:
+                resp = await client.post(
+                    f"{base}/api/embed",
+                    json={"model": "bge-m3", "input": [query] + docs, "keep_alive": "10m"},
+                )
+                resp.raise_for_status()
+                vecs = resp.json().get("embeddings") or []
+        except Exception:
+            return "lexical"
+        if len(vecs) != n + 1:
+            return "lexical"
+
+        def cos(a: list[float], b: list[float]) -> float:
+            dot = sum(x * y for x, y in zip(a, b))
+            na = math.sqrt(sum(x * x for x in a)) or 1.0
+            nb = math.sqrt(sum(y * y for y in b)) or 1.0
+            return dot / (na * nb)
+
+        qv = vecs[0]
+        rescored = []
+        for idx, item in enumerate(merged[:n]):
+            sim = cos(qv, vecs[idx + 1])
+            base_score = float(item.get("score") or 0)
+            rescored.append(({**item, "semantic": round(sim, 3),
+                              "score": round(base_score * 0.45 + sim * 3.0 + (n - idx) / n * 0.3, 3)}, idx))
+        rescored.sort(key=lambda t: (-float(t[0]["score"]), t[1]))
+        reordered = [it for it, _ in rescored]
+        # Ayni sinirli cesitlilik kurali yeniden uygulanan siralamada da gecerli olsun.
+        head: list[dict[str, Any]] = []
+        deferred: list[dict[str, Any]] = []
+        counts: dict[str, int] = {}
+        for item in reordered:
+            src = str(item.get("source") or "")
+            if len(head) < 10 and counts.get(src, 0) < 4:
+                counts[src] = counts.get(src, 0) + 1
+                head.append(item)
+            else:
+                deferred.append(item)
+        merged[:n] = head + deferred
+        return "bge-m3"
 
     @staticmethod
     def _event(node: str, status: str, payload: dict[str, Any]) -> dict[str, Any]:

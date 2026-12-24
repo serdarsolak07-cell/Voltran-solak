@@ -76,6 +76,7 @@ MODULLER = {  # ad -> (mcp portu, config klasoru or None)
     "skill": (3922, "skill-mcp"), "tools": (3927, "tools-mcp"),
     "plugin": (3924, "plugin-mcp"), "web": (3933, "web-mcp"),
     "model": (3935, "model-mcp"), "hafiza": (8795, None),
+    "arama": (3938, None),
 }
 
 def modul_token(klasor):
@@ -134,6 +135,8 @@ ARACLAR = {
  "gozcu_incele": ("gozcu", "gozcu_incele", "Dosya/dizini guvenlik acisindan incele", S({"yol": STR}, ["yol"]), False, False),
  "hafiza_sor": ("hafiza", "hafiza_sor", "Ortak Hafiza'da ara (orijinal)", S({"sorgu": STR}, ["sorgu"]), False, False),
  "hafiza_yaz": ("hafiza", "hafiza_yaz", "Ortak Hafiza'ya kayit yaz (orijinal)", S({"icerik": STR, "katman": STR, "agac_yolu": STR}, ["icerik"]), True, False),
+ "web_ara": ("arama", "search", "Internette/web'de ara (arama-mcp 3938): genel web (SearXNG) + GitHub, Hugging Face, arXiv vb. Kaynak numarali kisa cevap ve ozetli sonuclar doner", S({"query": STR, "deep": BOOL}, ["query"]), False, False),
+ "web_incele": ("arama", "item_inspect", "web_ara sonucundaki bir kaydi incele (README/model karti ozeti)", S({"item": {"type": "object"}}, ["item"]), False, False),
 }
 
 SILME_DESEN = re.compile(
@@ -167,7 +170,7 @@ VOLTRAN ENVANTERI (kendini anlatirken buna dayan, abartma, uydurma):
 - Panel: http://127.0.0.1:3950 (Voltran Solak). Tailscale ile sadece
   tailnet'ten https://s-ms-7c56-2.tailf11b38.ts.net:3950/ adresinden
   acilir; :3950 sart, portsuz adres Unsloth'a gider. Panelde sifre yok (Serdar'in tercihi: yalnizca kisisel Tailscale agindan acilir).
-- 8 modul (ayri klasor/servis, MCP ile bagli):
+- 9 modul (ayri klasor/servis, MCP ile bagli):
   1. skill-mcp (3921/3922): 422 skill katalogu; arama + icerik okuma.
   2. plugin-mcp (3923/3924): 107 plugin katalogu; arama + okuma.
   3. tools-mcp (3926/3927): 200 arac katalogu; YALNIZCA katalog/okuma,
@@ -188,6 +191,8 @@ VOLTRAN ENVANTERI (kendini anlatirken buna dayan, abartma, uydurma):
      sira gecerlidir; biri cevap veremezse siradakine gecilir.
      Anahtarlar model-mcp'de, sende yok.
   8. beyin-mcp (3936/3937): sen, yonetici beyin/orkestrator.
+  9. arama-mcp (3938): web arama (genel web + teknik kaynaklar), kaynak
+     numarali kisa cevap verir. Araclari: web_ara, web_incele.
 - Ortak Hafiza: orijinal 8795'e baglisin (arama + onayli yazma, dersler).
   Voltran kopyasi 3925 kapali; iki hafizaya birden yazilmaz.
 - Modlar: onayli modda yazma/komut/kopyalama/hafiza yazma islerinde
@@ -245,6 +250,10 @@ Kurallar:
   test/dogrulama sonuclarini (cikti/kanit) ve kalan eksikleri/sinirlari
   acikca yaz. Bir sey calismadiysa calismadi de, sebebini soyle.
   Sorulara da somut ornek ve sayilarla detayli cevap ver.
+- WEB ARAMA: Guncel bilgi (haber, hava durumu, fiyat, surum), internetteki
+  bir konu/kutuphane/model ya da bilmedigin bir sey sorulursa web_ara
+  kullan; cevabi kaynak numaralariyla ver. Bir sonucu ayrintili incelemek
+  icin web_incele kullan. Bilgisayardaki dosyalar icin kod_ara kullan.
 Once yerlesik arac cagirmayi (tool calling) kullan. Arac cagirma yedegi: arac cagiramiyorsan su bicimde yaz:
 ```arac
 {"name": "kod_listele", "arguments": {"yol": "."}}

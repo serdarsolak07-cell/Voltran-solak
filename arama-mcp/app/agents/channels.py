@@ -43,6 +43,7 @@ class SearchQuery:
     limit: int = 6
     min_stars: int = 0
     deep: bool = False
+    original: str = ""  # kullanıcının yazdığı ham metin (genel web araması için)
 
     def fallbacks(self) -> list[str]:
         """Shorter variants, most specific first: APIs AND every word, so long
@@ -88,6 +89,7 @@ CHANNELS: tuple[Channel, ...] = (
     Channel("zenodo", "Zenodo", "dataset", "Araştırma veri setleri ve teknik yayınlar", "Akademik"),
     Channel("wikipedia", "Wikipedia", "docs", "Ansiklopedik arka plan", "Bilgi"),
     Channel("hackernews", "Hacker News", "community", "Teknik topluluk tartışmaları", "Topluluk", False),
+    Channel("searxng", "Web (SearXNG)", "web", "Genel web araması: yerel SearXNG (127.0.0.1:18080)", "Web"),
 )
 
 WEIGHTS: dict[str, float] = {
@@ -109,6 +111,7 @@ WEIGHTS: dict[str, float] = {
     "wikipedia": 0.50,
     "hackernews": 0.60,
     "custom": 0.90,
+    "searxng": 1.05,
 }
 
 ATOM = "{http://www.w3.org/2005/Atom}"
@@ -152,6 +155,12 @@ class ChannelRegistry:
         return [c for c in CHANNELS if source_map.get(c.id, c.default)]
 
     async def search_one(self, channel_id: str, q: SearchQuery) -> list[dict[str, Any]]:
+        if channel_id == "searxng":
+            # Genel web: sorgunun kısaltılmış yedekleriyle tekrar arama yapma.
+            items = await self._ch_searxng(q)
+            for item in items:
+                item.setdefault("source", "searxng")
+            return items
         handler = getattr(self, f"_ch_{channel_id}", None)
         if handler is None or not (q.query or "").strip():
             return []
@@ -165,6 +174,50 @@ class ChannelRegistry:
         for item in items:
             item.setdefault("source", channel_id)
         return [i for i in items if i.get("kind") != "error"]
+
+    # ---- genel web ------------------------------------------------------
+    async def _ch_searxng(self, q: SearchQuery) -> list[dict[str, Any]]:
+        """Yerel SearXNG JSON API. SearXNG kapalıysa/hata verirse sessizce boş döner."""
+        import os
+
+        base = os.environ.get("ARAMA_SEARXNG_URL", "http://127.0.0.1:18080").rstrip("/")
+        query = (getattr(q, "original", "") or q.query or "").strip()
+        if not query:
+            return []
+        params: dict[str, Any] = {"q": query, "format": "json"}
+        try:
+            async with httpx.AsyncClient(timeout=10.0, headers={"User-Agent": UA}) as client:
+                resp = await client.get(f"{base}/search", params=params)
+                if resp.status_code != 200:
+                    return []
+                data = resp.json()
+        except Exception:
+            return []
+        out: list[dict[str, Any]] = []
+        limit = max(q.limit, 10)
+        for rank, r in enumerate(data.get("results") or []):
+            url = str(r.get("url") or "").strip()
+            title = html.unescape(str(r.get("title") or "")).strip()
+            if not url or not title:
+                continue
+            engines = r.get("engines") or ([r.get("engine")] if r.get("engine") else [])
+            out.append(
+                {
+                    "id": url,
+                    "title": title[:200],
+                    "url": url,
+                    "summary": html.unescape(re.sub(r"<[^>]+>", "", str(r.get("content") or "")))[:320],
+                    "source": "searxng",
+                    "source_label": "Web",
+                    "kind": "web",
+                    "engine": ", ".join(str(e) for e in engines[:3]),
+                    "web_rank": rank,
+                    "downloadable": False,
+                }
+            )
+            if len(out) >= limit:
+                break
+        return out
 
     # ---- code hosts -----------------------------------------------------
     async def _ch_github(self, q: SearchQuery) -> list[dict[str, Any]]:

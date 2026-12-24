@@ -51,10 +51,12 @@ class CustomSourceRunner:
         if not url:
             raise ValueError("URL şablonu boş")
         driver = (source.get("driver") or "json").lower()
-        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True, headers={"User-Agent": UA}) as client:
-            resp = await client.get(url)
-            resp.raise_for_status()
-            body = resp.text
+        # SSRF koruması: iç ağ/loopback/link-local adresler ve bunlara yönlendirmeler engellenir.
+        from app.ssrf import safe_get
+
+        resp = await safe_get(url, timeout=20.0, headers={"User-Agent": UA})
+        resp.raise_for_status()
+        body = resp.text
         if driver == "json":
             items = self._parse_json(body, source, url, limit)
         elif driver == "rss":

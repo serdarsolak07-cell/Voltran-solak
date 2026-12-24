@@ -2,7 +2,7 @@
 # Voltran Solak: butun parcalar + panel (bilgisayar acilisinda)
 set -u
 V=/media/s/PROJELER/Voltran
-for m in skill-mcp plugin-mcp tools-mcp kod-mcp gozcu-mcp web-mcp model-mcp beyin-mcp; do
+for m in skill-mcp plugin-mcp tools-mcp kod-mcp gozcu-mcp web-mcp model-mcp arama-mcp beyin-mcp; do
   bash "$V/$m/baslat.sh" --no-browser >/dev/null 2>&1 || true
 done
 bash "$V/panel/baslat.sh" >/dev/null 2>&1 || true

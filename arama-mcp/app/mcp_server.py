@@ -18,7 +18,8 @@ SEARCH_TOOL = {
     "description": (
         "Çok kaynaklı arama: GitHub, Hugging Face (model/dataset/space), Ollama, OpenRouter, "
         "Docker Hub, GitLab, Codeberg, npm, crates.io, Stack Overflow, arXiv, OpenAlex, Zenodo, "
-        "Wikipedia, Hacker News ve kullanıcının özel kaynakları. Arayüzdeki ayarlar (açık kaynaklar, "
+        "Wikipedia, Hacker News, genel web (yerel SearXNG) ve kullanıcının özel kaynakları. Sonuçlardan "
+        "[1][2] kaynak numaralı kısa bir cevap üretir. Arayüzdeki ayarlar (açık kaynaklar, "
         "kaynak başına sonuç, minimum yıldız, gated filtresi, derin arama) bu araç için de geçerlidir."
     ),
     "inputSchema": {
@@ -164,12 +165,20 @@ class McpProtocol:
         )
         results = payload.get("results") or []
         text = format_results(payload)
+        answer = payload.get("answer") or {}
+        top = slim_results(results, limit=12)
+        for i, item in enumerate(top, 1):
+            item["n"] = i
+            if item.get("summary"):
+                item["summary"] = " ".join(str(item["summary"]).split())[:300]
         structured = {
             "query": (payload.get("intent") or {}).get("query") or query,
+            "answer": (answer.get("text") if isinstance(answer, dict) else None) or "",
+            "answer_model": (answer.get("model") if isinstance(answer, dict) else None) or "",
             "count": len(results),
             "sources": payload.get("sources") or {},
             "errors": payload.get("errors") or [],
-            "results": slim_results(results),
+            "results": top,
         }
         return text, structured
 
@@ -195,7 +204,20 @@ class McpProtocol:
         ]
         return "\n".join(lines), structured
 
+    @staticmethod
+    def _require_token(args: dict[str, Any], prefs: dict[str, Any]) -> None:
+        """Token tanimliysa ayar degistiren araclar token ister (stdio yolu dahil)."""
+        token = (prefs.get("mcp_auth_token") or "").strip()
+        if not token:
+            return
+        import hmac
+
+        given = str((args or {}).get("token") or "").strip()
+        if not hmac.compare_digest(given, token):
+            raise PermissionError("bu işlem için geçerli token gerekli")
+
     async def _settings_update(self, args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        self._require_token(args, graph.preferences())
         current = graph.preferences()
         patch = {k: v for k, v in (args or {}).items() if k in current}
         if "sources" in patch and isinstance(patch["sources"], dict):
@@ -222,6 +244,7 @@ class McpProtocol:
         return "\n".join(lines), {"channels": builtin, "custom_sources": custom}
 
     async def _custom_source_add(self, args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        self._require_token(args, graph.preferences())
         name = str(args.get("name") or "").strip()
         template = str(args.get("url_template") or "").strip()
         driver = str(args.get("driver") or "json").lower()
@@ -231,6 +254,12 @@ class McpProtocol:
             raise ValueError("url_template içinde {query} yer tutucusu olmalı")
         if not template.lower().startswith(("http://", "https://")):
             raise ValueError("url_template http(s) ile başlamalı")
+        from app.ssrf import SSRFBlocked, check_url
+
+        try:
+            await check_url(CustomSourceRunner._build_url(template, "test", 1))
+        except SSRFBlocked as exc:
+            raise ValueError(f"iç ağ adresi özel kaynak olarak eklenemez: {exc}") from exc
         if driver not in {"json", "rss", "html"}:
             raise ValueError("driver json, rss veya html olmalı")
         saved = store.upsert_custom_source(
