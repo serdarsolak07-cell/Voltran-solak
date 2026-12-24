@@ -39,7 +39,7 @@ print("OK envanter/soru testleri")
 # NVIDIA ilk sira + internet envanteri (2026-12-23)
 assert b.SAGLAYICI_SIRA[0] == "nvidia"
 assert b.SAGLAYICI_SIRA[1] == "openrouter"
-for parca in ("INTERNET", "curl/wget", "git clone", "tarayici modulu HENUZ YOK",
+for parca in ("INTERNET", "curl/wget", "git clone", "web_sayfa_oku",
               "web_ara araci VAR"):
     assert parca in b.SISTEM, parca
 # gorev_sil: sadece verilen oturum kaydi + gunluk satiri silinir

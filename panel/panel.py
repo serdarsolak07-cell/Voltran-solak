@@ -90,7 +90,7 @@ USLUP_KURALI_EN = (
 DEFAULTS = {
     "tema": "koyu", "vurgu": "#7c5cff", "yazi_boyutu": 15, "dar_sidebar": False,
     "modul_aciklama": True, "yenileme_sn": 15, "dil": "tr",
-    "saglayici": "otomatik", "gorev": "genel", "model_adi": "",
+    "saglayici": "openrouter", "gorev": "genel", "model_adi": "",
     "yerel_model": "", "yerel_kaynak": "ollama", "aktif_proje": "",
     "kayitli_projeler": [],
     "temperature": 0.7, "max_tokens": 1024, "yedek_zinciri": True,
@@ -669,8 +669,14 @@ def model_chat(body):
 def beyin_onay(body):
     return beyin_call("/api/onay", body)
 
+def beyin_onay_baslat(body):
+    return beyin_call("/api/onay-baslat", body, timeout=15)
+
 def beyin_devam(body):
     return beyin_call("/api/devam", body)
+
+def beyin_devam_baslat(body):
+    return beyin_call("/api/devam-baslat", body, timeout=15)
 
 def beyin_sohbet_sil(body):
     return beyin_call("/api/gorev-sil", body)
@@ -1359,21 +1365,43 @@ function adimlariGoster(r,hedef){
  else if(r.devam_edilebilir&&r.oturum)h+='<div class="meta">'+
    '<button class="btn ghost sm" onclick="beyinDevam(\''+r.oturum+'\',this)">▶️ Devam et</button></div>';
  if(h&&hedef)hedef.insertAdjacentHTML('afterend',h)}
-async function beyinOnay(oturum,onayId,karar,btn){btn.disabled=true;
- const b=addMsg(trText('Düşünüyor…'),'bot');
- try{const r=await jpost('/api/beyin-onay',{oturum:oturum,onay_id:onayId,karar:karar});
-  b.innerHTML=md(r.reply||'');cur.msgs.push({role:'assistant',content:r.reply||''});
-  persist();adimlariGoster(r,b);
-  if((A.tts_otomatik_oku||voiceTask)&&A.tts_motor!=='kapali')speak(r.reply||'')
+async function _akisliBitir(oturum,b,st){
+ let r=null;
+ const sb=$('stopbtn');
+ if(st&&st.bitti&&st.sonuc){r=st.sonuc}
+ else if(st&&st.oturum&&!st.hata){
+  aktifOturum=st.oturum;
+  if(sb){sb.style.display='';sb.disabled=false}
+  r=await gorevIzle(st.oturum,b);
+ }else{r=st||{reply:''}}
+ const meta=[r.saglayici,r.model,r.sure_sn?r.sure_sn+'sn':''].filter(Boolean).join(' · ');
+ b.innerHTML=md(r.reply||trText('Boş cevap'));
+ if(cur){cur.msgs.push({role:'assistant',content:r.reply||'',meta:meta});persist();renderChat();
+  adimlariGoster(r,$('chat').querySelector('.msg.bot:last-of-type'))}
+ else{adimlariGoster(r,b)}
+ if((A.tts_otomatik_oku||voiceTask)&&A.tts_motor!=='kapali')speak(r.reply||'');
+}
+async function beyinOnay(oturum,onayId,karar,btn){
+ if(btn&&btn.parentElement)btn.parentElement.querySelectorAll('button').forEach(x=>x.disabled=true);
+ else if(btn)btn.disabled=true;
+ const b=addMsg(trText('Düşünüyor…'),'bot');$('send').disabled=true;
+ const sb=$('stopbtn');
+ try{
+  const st=await jpost('/api/beyin-onay-baslat',{oturum:oturum,onay_id:onayId,karar:karar});
+  await _akisliBitir(oturum,b,st);
  }catch(e){b.textContent='Hata: '+e}
- $('chat').scrollTop=$('chat').scrollHeight}
-async function beyinDevam(oturum,btn){btn.disabled=true;
- const b=addMsg(trText('Düşünüyor…'),'bot');
- try{const r=await jpost('/api/beyin-devam',{oturum:oturum});
-  b.innerHTML=md(r.reply||'');cur.msgs.push({role:'assistant',content:r.reply||''});
-  persist();adimlariGoster(r,b)
+ aktifOturum=null;if(sb){sb.style.display='none';sb.disabled=false}
+ $('send').disabled=false;$('chat').scrollTop=$('chat').scrollHeight}
+async function beyinDevam(oturum,btn){
+ if(btn)btn.disabled=true;
+ const b=addMsg(trText('Düşünüyor…'),'bot');$('send').disabled=true;
+ const sb=$('stopbtn');
+ try{
+  const st=await jpost('/api/beyin-devam-baslat',{oturum:oturum});
+  await _akisliBitir(oturum,b,st);
  }catch(e){b.textContent='Hata: '+e}
- $('chat').scrollTop=$('chat').scrollHeight}
+ aktifOturum=null;if(sb){sb.style.display='none';sb.disabled=false}
+ $('send').disabled=false;$('chat').scrollTop=$('chat').scrollHeight}
 let aktifOturum=null;
 /* Canli akis: beyin -> panel SSE. Akan metin ayni balonda guncellenir (tekrar yok). */
 function akisCiz(b,d){
@@ -1728,8 +1756,12 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, model_chat_durdur(body))
             elif p == "/api/beyin-onay":
                 self._send(200, beyin_onay(body))
+            elif p == "/api/beyin-onay-baslat":
+                self._send(200, beyin_onay_baslat(body))
             elif p == "/api/beyin-devam":
                 self._send(200, beyin_devam(body))
+            elif p == "/api/beyin-devam-baslat":
+                self._send(200, beyin_devam_baslat(body))
             elif p == "/api/sohbet-sil":
                 self._send(200, beyin_sohbet_sil(body))
             elif p == "/api/beyin-gorevler":
