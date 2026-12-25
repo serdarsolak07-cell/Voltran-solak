@@ -1,0 +1,60 @@
+# Bagimliliklar ve derleme
+node_modules/
+dist/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Gizli dosyalar, anahtarlar ve ayarlar
+.env
+.env.*
+!.env.example
+config.json
+config.toml
+*-sifre*
+*sifre*.txt
+*.pem
+*.key
+*.p12
+*.pfx
+panel/ayarlar.json
+
+# Veritabanlari, calisma zamanlari ve loglar
+*.db
+*.db-*
+*.sqlite
+*.log
+*.log.*
+.run/
+*.pid
+
+# Yedekler, buyuk sablonlar, gecici profil ve canli gorev verileri
+_yedekler/
+website-templates/
+gecici-ui/
+**/durum/
+ortak-hafiza/yedek*/
+
+# arama-mcp kopyasinin yerel dosyalari ve duzenleme yedekleri
+*.yedek-*
+*.durduruldu
+arama-mcp/.venv-kurulum.log
+data/etkinlik.jsonl
+data/rutinler.json
+data/google-token.json
+data/tmp/
+mobilerun/sablonlar/*.png
+tarayici-mcp/cikti/
+panel/kullanici-sistemleri.json
+mobilerun/gecici/
+downloads/
+trainings/
+ADRESLER.txt
+notlar.md
+islem_ozeti_*.md
+gelistirme_eksikler.txt
+gui/logo.png
+gui/logo.ico
+gui/logo.icns

@@ -1,0 +1,18 @@
+{
+  "name": "devtools-mcp",
+  "version": "1.0.0",
+  "description": "Voltran Chrome DevTools MCP slim modulu (3943)",
+  "scripts": {
+    "start": "bash baslat.sh",
+    "test": "python3 test_modul.py"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "chrome-devtools-mcp": "^1.17.0",
+    "mcp-proxy": "^6.11.8"
+  },
+  "private": true
+}

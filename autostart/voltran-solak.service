@@ -1,0 +1,13 @@
+[Unit]
+Description=Voltran Solak (parcalar + panel + coken modul gozetmeni)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash /media/s/PROJELER/Voltran/autostart/voltran-gozetmen.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
