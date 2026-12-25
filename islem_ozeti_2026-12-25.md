@@ -285,3 +285,34 @@ Klasör: /media/s/PROJELER/Voltran
 - Kalan eksikler: GitHub'a koyma kararı Serdar'da (önce sır taraması +
   .gitignore kontrolü), gerçek buton şablon kaydı + otonom oyun canlı
   testi, Google OAuth (acelesi yok), Windows/macOS'ta canlı kurulum testi.
+
+## Ek: Hazır Sistemler ekleme + otomatik tarama (25 Aralık 2026, Muse)
+
+- Sorun: Hazır Sistemler listesi kodda sabitti (Serdar'ın programları +
+  `/media/s/PROJELER/...` yolları); başka bilgisayarda tarama/ekleme yoktu,
+  liste yanlış/boş çıkacaktı.
+- Yapılan: Ayarlar → Hazır Sistemler'e **🔍 Bilgisayarı tara ve ekle**
+  düğmesi + **➕ Kendi programını ekle** formu (ad, adres/port, isteğe
+  bağlı başlatma komutu) + kullanıcı sistemlerinde **Sil** düğmesi.
+  Uçlar: `POST /api/sistemler-tara`, `/api/sistem-ekle`, `/api/sistem-sil`.
+  Liste `panel/kullanici-sistemleri.json` (600, .gitignore'da) içinde.
+- Tarama: dinleyen yerel portlar (Linux `ss`, Win/Mac `netstat`) + bilinen
+  servis listesi (Ollama 11434, LM Studio 1234, ComfyUI 8188, n8n 5678,
+  Jupyter 8888, Open WebUI 8080, …); HTTP başlığı olanlar otomatik eklenir,
+  başlıksız servisler + masaüstü kısayolları (.desktop/.app/.lnk) aday
+  gösterilir, tek tıkla eklenir. Sistem portları (<1024) ve Voltran
+  modül portları (3921-3943, 3950) atlanır. Yerleşik sistemler yalnızca
+  yolu bu bilgisayarda varsa veya portu açıksa gösterilir.
+- README.md (EN) + README.tr.md (TR) öne çıkanlara ve ilk açılış
+  adımlarına tarama/ekleme yazıldı; panel/README.md güncellendi.
+  GitHub'a gönderilmedi.
+- Test: yeni `panel/test_sistemler.py` geçti (ekle/sil/doğrulama/kuru
+  tarama; canlı listeye dokunmaz). Kuru tarama bu bilgisayarda 29
+  adlandırılmış servis + 61 aday buldu. Panel host'ta yeniden başlatıldı
+  (kod-mcp üzerinden; sandbox içinden başlatma eski paneli değiştirmiyor),
+  canlı ekle→sil ve HTML'de tarama düğmesi doğrulandı.
+- Sorun/çözüm: sandbox `panel/yeniden_baslat.py` panel.pid'i ezip sahte
+  pid yazdı; gözetmen loguna "panel coktu" düştü, asıl panel kod-mcp
+  `kod_calistir` ile host'ta yeniden başlatılınca pid düzeldi.
+- Kalan eksikler: GitHub kararı + sır taraması, gerçek şablon + oyun
+  canlı testi, Google OAuth, Windows/macOS canlı kurulum + tarama testi.

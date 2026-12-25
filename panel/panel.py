@@ -3,7 +3,7 @@
 Python stdlib, bağımlılıksız, sadece 127.0.0.1.
 Ayarlar: panel/ayarlar.json · Model anahtarları: model-mcp/.env (600, değer asla dönmez)
 """
-import json, logging, logging.handlers, os, re, secrets, socket, string, subprocess, threading, time, urllib.request, urllib.error, uuid
+import json, logging, logging.handlers, os, platform, re, secrets, shlex, socket, string, subprocess, threading, time, urllib.request, urllib.error, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -137,21 +137,233 @@ SYSTEMS = [
     ("deepseek-harness", "DeepSeek Harness", 3080, "http://127.0.0.1:3080", None),
     ("capy", "Capy", 0, "", ["/home/s/Applications/Capy.AppImage"]),
 ]
+# Kullanici sistemleri: panel/kullanici-sistemleri.json (git'e girmez).
+# Baskasi kurdugunda liste bos baslar; "Ekle" formu + "Bilgisayari tara"
+# ile kendi programlarini ekler. Yerlesik SYSTEMS yalnizca bu bilgisayarda
+# gercekten varsa (yol var veya port acik) gosterilir.
+SISTEMLER_PATH = Path(os.environ.get(
+    "VOLTRAN_SISTEMLER_PATH", str(BASE / "kullanici-sistemleri.json")))
+SYSTEM_PATHS = {
+    "spring": ["/home/s/spring-ai-site-factory", "/media/s/PROJELER/spring-ai-site-factory"],
+    "ortak-hafiza-orj": ["/media/s/PROJELER/ortak-hafiza"],
+    "ollama": ["/usr/local/bin/ollama", "/usr/bin/ollama"],
+    "thinkrail": ["/media/s/PROJELER/thinkrail"],
+    "fransa-gizlilik": ["/media/s/PROJELER/fransa-gizlilik-sistemi"],
+    "deepseek-harness": ["/media/s/PROJELER/deepseek-harness"],
+}
+def _yerlesik_var(sid, port, cmd):
+    if port and port_open(port):
+        return True
+    yollar = list(SYSTEM_PATHS.get(sid, []))
+    if cmd:
+        yollar += [a for a in cmd if isinstance(a, str) and a.startswith("/")]
+    return any(Path(y).exists() for y in yollar)
+def kullanici_sistemleri():
+    try:
+        d = json.loads(SISTEMLER_PATH.read_text(encoding="utf-8"))
+        return [x for x in d if isinstance(x, dict) and x.get("id") and x.get("name")] \
+            if isinstance(d, list) else []
+    except Exception:
+        return []
+def _kullanici_kaydet(liste):
+    tmp = SISTEMLER_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(liste, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.chmod(tmp, 0o600); tmp.replace(SISTEMLER_PATH); os.chmod(SISTEMLER_PATH, 0o600)
+def _slug(ad):
+    t = re.sub(r"[^a-z0-9]+", "-", ad.lower()
+               .translate(str.maketrans("çğışöü", "cgisou"))).strip("-")
+    return (t or "sistem")[:40]
+def sistem_ekle(body):
+    ad = str(body.get("name", "")).strip()[:80]
+    if not ad:
+        raise ValueError("ad gerekli")
+    url = str(body.get("url", "")).strip()[:300]
+    if url and not re.match(r"https?://", url):
+        url = "http://" + url
+    if url and not re.match(r"https?://[^\s]+$", url):
+        raise ValueError("adres gecersiz")
+    port = 0
+    try:
+        port = max(0, min(65535, int(body.get("port") or 0)))
+    except (TypeError, ValueError):
+        raise ValueError("port gecersiz")
+    if not port and url:
+        m = re.search(r":(\d{2,5})(?:/|$)", url)
+        if m:
+            port = int(m.group(1))
+    if not url and port:
+        url = f"http://127.0.0.1:{port}"
+    komut = str(body.get("command", "")).strip()[:500]
+    if not url and not komut:
+        raise ValueError("adres/port veya baslatma komutu gerekli")
+    liste = kullanici_sistemleri()
+    sid = "k-" + _slug(ad)
+    base_id, n = sid, 2
+    while any(x["id"] == sid for x in liste):
+        sid = f"{base_id}-{n}"; n += 1
+    kayit = {"id": sid, "name": ad, "port": port, "url": url,
+             "command": komut, "kaynak": str(body.get("kaynak", "kullanici"))[:20]}
+    liste.append(kayit)
+    _kullanici_kaydet(liste)
+    return kayit
+def sistem_sil(sid):
+    liste = kullanici_sistemleri()
+    yeni = [x for x in liste if x["id"] != sid]
+    if len(yeni) == len(liste):
+        raise ValueError("sistem bulunamadi (yerlesik sistemler silinemez)")
+    _kullanici_kaydet(yeni)
+    return {"id": sid, "silindi": True}
 def systems_status():
-    return [{"id": i, "name": n, "port": p, "url": u,
-             "up": port_open(p) if p else None, "baslatilabilir": bool(cmd)}
-            for i, n, p, u, cmd in SYSTEMS]
+    out = [{"id": i, "name": n, "port": p, "url": u, "kaynak": "yerlesik",
+            "up": port_open(p) if p else None, "baslatilabilir": bool(cmd)}
+           for i, n, p, u, cmd in SYSTEMS if _yerlesik_var(i, p, cmd)]
+    for x in kullanici_sistemleri():
+        port = int(x.get("port") or 0)
+        out.append({"id": x["id"], "name": x["name"], "port": port,
+                    "url": x.get("url", ""), "kaynak": x.get("kaynak", "kullanici"),
+                    "up": port_open(port) if port else None,
+                    "baslatilabilir": bool(x.get("command"))})
+    return out
 def system_launch(sid):
     for i, n, p, u, cmd in SYSTEMS:
         if i == sid:
             if not cmd:
                 raise ValueError("bu sistem panelden başlatılamıyor, sadece bağlantı")
-            env = clean_env()
-            subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL,
+            subprocess.Popen(cmd, env=clean_env(), stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
             time.sleep(1.5)
             return {"id": sid, "up": port_open(p) if p else None, "url": u}
+    for x in kullanici_sistemleri():
+        if x["id"] == sid:
+            komut = str(x.get("command", "")).strip()
+            if not komut:
+                raise ValueError("bu sistem panelden başlatılamıyor, sadece bağlantı")
+            argv = shlex.split(komut, posix=(os.name != "nt"))
+            if not argv:
+                raise ValueError("baslatma komutu bos")
+            subprocess.Popen(argv, env=clean_env(), stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            time.sleep(1.5)
+            port = int(x.get("port") or 0)
+            return {"id": sid, "up": port_open(port) if port else None,
+                    "url": x.get("url", "")}
     raise ValueError("bilinmeyen sistem")
+# --- Otomatik tarama ---
+# Bilinen yerel servisler (ad, port): aciksa HTTP basligiyla birlikte eklenir.
+BILINEN_SERVISLER = [
+    ("Ollama", 11434), ("LM Studio", 1234), ("ComfyUI", 8188),
+    ("n8n", 5678), ("Jupyter", 8888), ("Open WebUI", 8080),
+    ("SearXNG", 8889), ("AdGuard Home", 3001), ("Jellyfin", 8096),
+    ("Home Assistant", 8123), ("Grafana", 3002), ("Portainer", 9000),
+    ("Text Generation WebUI", 7860), ("Stable Diffusion WebUI", 7861),
+    ("LocalAI", 8081), ("vLLM", 8000), ("Whisper", 9001),
+]
+def _dinleyen_portlar():
+    """Yerel dinleyen TCP portlari (Linux ss / macOS+Windows netstat)."""
+    portlar = set()
+    try:
+        if platform.system() == "Linux":
+            cikti = subprocess.run(["ss", "-tln"], capture_output=True,
+                                   text=True, timeout=10).stdout
+            for satir in cikti.splitlines()[1:]:
+                m = re.search(r"(?:127\.0\.0\.1|0\.0\.0\.0|\[::\]|\*):(\d+)\s", satir)
+                if m:
+                    portlar.add(int(m.group(1)))
+        else:
+            cikti = subprocess.run(["netstat", "-an"], capture_output=True,
+                                   text=True, timeout=10).stdout
+            for satir in cikti.splitlines():
+                if "LISTEN" in satir.upper():
+                    m = re.search(r"(?:127\.0\.0\.1|0\.0\.0\.0|\[::\]):(\d+)", satir)
+                    if m:
+                        portlar.add(int(m.group(1)))
+    except Exception:
+        pass
+    return portlar
+def _http_baslik(port):
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/",
+                                     headers={"User-Agent": "Voltran-tarayici"})
+        with urllib.request.urlopen(req, timeout=2) as r:
+            govde = r.read(65536).decode("utf-8", "replace")
+        m = re.search(r"<title[^>]*>([^<]{1,80})</title>", govde, re.I)
+        return re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
+    except Exception:
+        return None
+def _masaüstü_adaylari():
+    """Masaustu kisayollarindan adaylar (eklenmez, kullanici secer)."""
+    adaylar, gorulen = [], set()
+    ev = Path.home()
+    klasorler = [ev / ".local/share/applications", Path("/usr/share/applications"),
+                 ev / "Desktop", Path("/Applications"), ev / "Applications"]
+    if os.name == "nt":
+        appdata = os.environ.get("APPDATA", "")
+        if appdata:
+            klasorler.append(Path(appdata) / "Microsoft/Windows/Start Menu/Programs")
+    for klasor in klasorler:
+        try:
+            dosyalar = sorted(klasor.iterdir()) if klasor.is_dir() else []
+        except OSError:
+            continue
+        for d in dosyalar:
+            ad, komut = "", ""
+            try:
+                if d.suffix == ".desktop" and d.is_file():
+                    icerik = d.read_text(encoding="utf-8", errors="replace")
+                    if "NoDisplay=true" in icerik:
+                        continue
+                    m = re.search(r"^Name=(.+)$", icerik, re.M)
+                    e = re.search(r"^Exec=(.+)$", icerik, re.M)
+                    ad = m.group(1).strip() if m else d.stem
+                    komut = re.sub(r"\s*%[a-zA-Z]", "", e.group(1)).strip() if e else ""
+                elif d.suffix == ".app" and d.is_dir():
+                    ad, komut = d.stem, f'open "{d}"'
+                elif d.suffix == ".lnk" and d.is_file():
+                    ad, komut = d.stem, f'"{d}"'
+                else:
+                    continue
+            except OSError:
+                continue
+            anahtar = ad.lower()
+            if not ad or not komut or anahtar in gorulen:
+                continue
+            gorulen.add(anahtar)
+            adaylar.append({"name": ad[:80], "command": komut[:500], "url": "", "port": 0})
+            if len(adaylar) >= 60:
+                return adaylar
+    return adaylar
+def sistemleri_tara(kuru=False):
+    """Acik yerel HTTP servislerini bulup kullanici listesine ekler;
+    masaustu kisayollarini aday olarak doner (kullanici tek tek ekler)."""
+    mevcut_portlar = {x["port"] for x in systems_status() if x.get("port")}
+    mevcut_adlar = {x["name"].lower() for x in systems_status()}
+    bilinen = {p: n for n, p in BILINEN_SERVISLER}
+    aday_portlar = sorted((set(bilinen) | _dinleyen_portlar())
+                          - mevcut_portlar - {PORT} - set(range(3921, 3944)))
+    eklenen, port_adaylari = [], []
+    for port in aday_portlar:
+        if port < 1024 or not port_open(port):
+            continue  # sistem portlari (CUPS vb.) eklenmez
+        baslik = _http_baslik(port)
+        if baslik is None and port not in bilinen:
+            continue  # HTTP cevap vermeyen bilinmeyen port eklenmez
+        ad = bilinen.get(port) or baslik
+        if not ad:
+            # Basliksiz bilinmeyen servis: otomatik ekleme, aday goster
+            port_adaylari.append({"name": f"Yerel servis :{port}", "port": port,
+                                  "url": f"http://127.0.0.1:{port}", "command": ""})
+            continue
+        if ad.lower() in mevcut_adlar:
+            continue
+        kayit = {"name": ad, "port": port,
+                 "url": f"http://127.0.0.1:{port}", "command": "", "kaynak": "tarama"}
+        if not kuru:
+            kayit = sistem_ekle(kayit)
+        eklenen.append(kayit)
+        mevcut_adlar.add(ad.lower())
+    adaylar = port_adaylari + [a for a in _masaüstü_adaylari()
+                               if a["name"].lower() not in mevcut_adlar]
+    return {"eklenen": eklenen, "adaylar": adaylar}
 
 
 def load_ayarlar():
@@ -1222,6 +1434,18 @@ body.side-closed aside{display:none}
 
 <div class="pane" id="p-sistemler">
 <p class="mut">Masaüstündeki hazır sistemler: durum noktası, aç ve başlat buradan. Yeşil nokta = çalışıyor.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+<button class="btn sm" onclick="scanSystems(this)">🔍 Bilgisayarı tara ve ekle</button>
+<button class="btn ghost sm" onclick="loadSystems()">Yenile</button>
+</div>
+<div id="scan-result"></div>
+<div class="card">
+<h3>➕ Kendi programını ekle</h3>
+<div class="row"><label>Ad</label><input id="sys-name" placeholder="örn. Benim Panelim" style="flex:1"></div>
+<div class="row"><label>Adres / port<small>örn. http://127.0.0.1:8080 veya sadece 8080</small></label><input id="sys-url" placeholder="http://127.0.0.1:8080" style="flex:1"></div>
+<div class="row"><label>Başlatma komutu (isteğe bağlı)<small>örn. bash /yol/baslat.sh</small></label><input id="sys-cmd" placeholder="" style="flex:1"></div>
+<button class="btn sm" onclick="addSystem(this)">Ekle</button>
+</div>
 <div id="systems"></div>
 </div>
 
@@ -1416,7 +1640,14 @@ const I18N_EN={
 'örn. deepseek-chat':'e.g. deepseek-chat','Özel adres (base_url) — boş = varsayılan':'Custom address (base_url) — empty = default',
 'Parçalayıcı':'Dissector','Ortak Hafıza (orijinal)':'Shared Memory (original)','Castcut (film)':'Castcut (film)',
 'Türkçe Ses (TTS/STT)':'Turkish Voice (TTS/STT)','Ollama (yerel model)':'Ollama (local model)',
-'Yatırım Uzmanı':'Investment Expert','Fransa Gizlilik Paneli':'France Privacy Panel','Aç':'Open'};
+'Yatırım Uzmanı':'Investment Expert','Fransa Gizlilik Paneli':'France Privacy Panel','Aç':'Open','🔍 Bilgisayarı tara ve ekle':'🔍 Scan computer and add','Yenile':'Refresh',
+'➕ Kendi programını ekle':'➕ Add your own program','Ad':'Name','Adres / port':'Address / port',
+'örn. http://127.0.0.1:8080 veya sadece 8080':'e.g. http://127.0.0.1:8080 or just 8080',
+'Başlatma komutu (isteğe bağlı)':'Start command (optional)','örn. bash /yol/baslat.sh':'e.g. bash /path/start.sh',
+'Ekle':'Add','Masaüstü adayları':'Desktop candidates',
+'Bilgisayarında bulunan programlar; istediklerini ekle:':'Programs found on your computer; add the ones you want:',
+'Yeni çalışan servis bulunamadı.':'No new running service found.',
+'Henüz sistem yok. Bilgisayarı tara ya da kendi programını ekle.':'No systems yet. Scan the computer or add your own program.'};
 const I18N_SUB=[
 [/(\d+)\/(\d+) modül çalışıyor/g,'$1/$2 modules running'],
 [/varsayılan model:/g,'default model:'],[/\(seçili yerel model\)/g,'(selected local model)'],
@@ -1968,15 +2199,36 @@ document.addEventListener('click',e=>{if(!$('plusmenu').contains(e.target))$('pl
 $('voicetask').onclick=()=>{if(recog||rec){voiceTask=true;stopMic();return}voiceTask=true;
  if(A.tts_motor==='kapali'){A.tts_motor='tarayici';jpost('/api/ayarlar',{tts_motor:'tarayici'});applySettings()}
  toast('🎙️ Sesli görev: konuş dostum, bitince gönderip cevabı okuyacağım');$('mic').click()};
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function loadSystems(){try{const d=await jget('/api/sistemler');
- $('systems').innerHTML=d.sistemler.map(x=>`<div class="card">
- <h3><span class="dot ${x.up?'up':''}" style="display:inline-block"></span> ${x.name}
+ $('systems').innerHTML=d.sistemler.length?d.sistemler.map(x=>`<div class="card">
+ <h3><span class="dot ${x.up?'up':''}" style="display:inline-block"></span> ${esc(x.name)}
  <span class="badge ${x.up?'ok':'no'}">${x.port?(x.up?'çalışıyor':'kapalı'):'masaüstü'}</span></h3>
- <div class="mut">${x.port?('Port :'+x.port):''}${x.url?(' · '+x.url):''}</div>
+ <div class="mut">${x.port?('Port :'+x.port):''}${x.url?(' · '+esc(x.url)):''}</div>
  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
- ${x.url?`<a class="btn ghost sm" href="${x.url}" target="_blank" style="text-decoration:none">Aç ↗</a>`:''}
+ ${x.url?`<a class="btn ghost sm" href="${esc(x.url)}" target="_blank" style="text-decoration:none">Aç ↗</a>`:''}
  ${x.baslatilabilir&&!x.up?`<button class="btn sm" onclick="launchSys('${x.id}',this)">Başlat</button>`:''}
- </div></div>`).join('');applyLang()}catch(e){}}
+ ${x.kaynak&&x.kaynak!=='yerlesik'?`<button class="btn ghost sm" onclick="delSystem('${x.id}')">Sil</button>`:''}
+ </div></div>`).join(''):'<p class="mut">Henüz sistem yok. Bilgisayarı tara ya da kendi programını ekle.</p>';applyLang()}catch(e){}}
+async function addSystem(btn){const name=$('sys-name').value.trim(),u=$('sys-url').value.trim(),cmd=$('sys-cmd').value.trim();
+ if(!name){toast('Ad gerekli');return}
+ const body={name:name,command:cmd};if(/^\d+$/.test(u))body.port=+u;else body.url=u;
+ btn.disabled=true;const r=await jpost('/api/sistem-ekle',body);btn.disabled=false;
+ if(r.error){toast('Hata: '+r.error);return}
+ toast(name+' eklendi ✓');$('sys-name').value='';$('sys-url').value='';$('sys-cmd').value='';loadSystems()}
+async function delSystem(id){const r=await jpost('/api/sistem-sil',{id:id});
+ toast(r.error?('Hata: '+r.error):'Silindi');loadSystems()}
+async function scanSystems(btn){btn.disabled=true;btn.textContent='Taranıyor…';
+ const r=await jpost('/api/sistemler-tara',{});btn.disabled=false;btn.textContent='🔍 Bilgisayarı tara ve ekle';
+ if(r.error){toast('Hata: '+r.error);return}
+ toast(r.eklenen.length+' sistem eklendi ✓');
+ $('scan-result').innerHTML=(r.eklenen.length?'<p class="mut">Eklenen: '+r.eklenen.map(x=>esc(x.name)).join(', ')+'</p>':'<p class="mut">Yeni çalışan servis bulunamadı.</p>')
+ +(r.adaylar.length?'<div class="card"><h3>Masaüstü adayları</h3><p class="mut">Bilgisayarında bulunan programlar; istediklerini ekle:</p>'
+  +r.adaylar.map((a,i)=>`<div class="row"><label>${esc(a.name)}</label><button class="btn ghost sm" onclick="addCandidate(${i},this)">Ekle</button></div>`).join('')+'</div>':'');
+ window._adaylar=r.adaylar;applyLang();loadSystems()}
+async function addCandidate(i,btn){const a=window._adaylar[i];btn.disabled=true;
+ const r=await jpost('/api/sistem-ekle',{name:a.name,command:a.command||'',url:a.url||'',port:a.port||0,kaynak:'tarama'});
+ toast(r.error?('Hata: '+r.error):(a.name+' eklendi ✓'));loadSystems()}
 async function launchSys(id,btn){btn.disabled=true;btn.textContent='…';
  const r=await jpost('/api/sistem',{id:id});
  toast(r.error?('Hata: '+r.error):(id+' başlatıldı '+(r.up?'✓':'…')));
@@ -2160,6 +2412,12 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, telefon_qr_iptal())
             elif p == "/api/sistem":
                 self._send(200, {"ok": True, **system_launch(str(body.get("id", "")))})
+            elif p == "/api/sistem-ekle":
+                self._send(200, {"ok": True, **sistem_ekle(body)})
+            elif p == "/api/sistem-sil":
+                self._send(200, {"ok": True, **sistem_sil(str(body.get("id", "")))})
+            elif p == "/api/sistemler-tara":
+                self._send(200, {"ok": True, **sistemleri_tara(bool(body.get("kuru")))})
             elif p == "/api/modul":
                 self._send(200, {"ok": True, **module_action(
                     str(body.get("id", "")), str(body.get("action", "")))})

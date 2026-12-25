@@ -73,7 +73,10 @@ script again is safe.
    **or** pick a local Ollama/LM Studio/Unsloth model.
    Keys are stored only on your computer in `model-mcp/.env`
    (permission `600`) and are never shown back in the panel.
-4. Say hello. The brain routes the task to the right modules.
+4. Optional: **⚙ Settings → Ready Systems → 🔍 Scan computer and
+   add** to discover your local programs/services, or add your own
+   with the **➕ Add your own program** form.
+5. Say hello. The brain routes the task to the right modules.
 
 ---
 
@@ -143,6 +146,18 @@ internet by default.
   connected only when you add your own OAuth token.
 - 🌍 **Bilingual UI:** Turkish and English, switchable any time from
   the **TR | EN** buttons at the top-right of the panel.
+- 🖥️ **Ready Systems + auto-scan:** Settings → Ready Systems lists
+  the local programs/services on *your* computer with a live status
+  dot, open link and start button. Press **🔍 Scan computer and add**
+  and Voltran finds running local web services (Ollama, n8n,
+  ComfyUI, Jupyter, …) and adds them automatically; desktop
+  shortcuts are offered as candidates you add with one click.
+  You can also add any program yourself with the **➕ Add your own
+  program** form (name + address/port + optional start command)
+  and delete your entries again. Your list is stored only on your
+  computer in `panel/kullanici-sistemleri.json` (never committed);
+  on a fresh install it starts empty and fills from your machine,
+  not from the author's.
 
 ---
 

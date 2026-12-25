@@ -73,7 +73,10 @@ Zaten çalışan parçalar ikinci kez açılmaz; başlatma betiğini tekrar
    **veya** yerel Ollama/LM Studio/Unsloth modeli seç.
    Anahtarlar yalnızca kendi bilgisayarında `model-mcp/.env`
    içinde (izin `600`) saklanır, panelde geri gösterilmez.
-4. Selam ver. Beyin işi doğru modüllere yönlendirir.
+4. İsteğe bağlı: **⚙ Ayarlar → Hazır Sistemler → 🔍 Bilgisayarı
+   tara ve ekle** ile yerel programlarını/servislerini keşfet ya da
+   **➕ Kendi programını ekle** formuyla kendin ekle.
+5. Merhaba de. Beyin işi doğru modüllere yönlendirir.
 
 ---
 
@@ -144,6 +147,18 @@ hiçbir şey internete açılmaz.
   yalnızca kendi OAuth belirtecini eklersen bağlanır.
 - 🌍 **İki dilli arayüz:** Türkçe ve İngilizce; panelin sağ
   üstündeki **TR | EN** düğmeleriyle her an değiştirilebilir.
+- 🖥️ **Hazır Sistemler + otomatik tarama:** Ayarlar → Hazır
+  Sistemler, *senin* bilgisayarındaki yerel programları/servisleri
+  canlı durum noktası, aç bağlantısı ve başlat düğmesiyle listeler.
+  **🔍 Bilgisayarı tara ve ekle** düğmesine bas; Voltran çalışan
+  yerel web servislerini (Ollama, n8n, ComfyUI, Jupyter, …) bulup
+  kendiliğinden ekler, masaüstü kısayollarını da tek tıkla
+  ekleyebileceğin adaylar olarak gösterir. **➕ Kendi programını
+  ekle** formuyla (ad + adres/port + isteğe bağlı başlatma komutu)
+  istediğin programı kendin de ekleyip sonra silebilirsin. Listen
+  yalnızca kendi bilgisayarında `panel/kullanici-sistemleri.json`
+  içinde saklanır (repoya girmez); yeni kurulumda boş başlar ve
+  yazarın bilgisayarından değil, seninkinden dolar.
 
 ---
 

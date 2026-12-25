@@ -18,10 +18,18 @@ Başlat: `bash baslat.sh` · Durdur: `bash durdur.sh` · Python stdlib, bağıml
   - Ses: mikrofon motoru, dil, otomatik gönder; TTS motoru (tarayıcı/Piper/XTTS),
     otomatik oku, hız/perde, yerel ses servisi başlat/durdur, ses testi.
   - Sohbet: geçmiş sakla, Enter ayarı, geçmiş mesaj sayısı, dışa aktar/temizle.
-- **Hazır Sistemler (sol menü):** Spring 3000, Freefall 8866, Parçalayıcı 8799,
-  Ortak Hafıza orijinal 8795, Castcut 47832, Türkçe Ses 8895, Unsloth 8888,
-  Ollama 11434, goose, ThinkRail 24243, Yatırım 8092, Fransa Gizlilik 5055,
-  DeepSeek Harness 3080, Capy. Durum noktası + aç bağlantısı + başlat (whitelist).
+- **Hazır Sistemler (Ayarlar):** durum noktası + aç bağlantısı + başlat.
+  Yerleşik liste (Spring, Freefall, Parçalayıcı, …) yalnızca o program bu
+  bilgisayarda gerçekten varsa gösterilir (yol var veya port açık); başka
+  bilgisayarda boş başlar. **🔍 Bilgisayarı tara ve ekle** (`POST
+  /api/sistemler-tara`): dinleyen yerel portları + bilinen servisleri
+  (Ollama, LM Studio, ComfyUI, n8n, Jupyter, Open WebUI, …) tarar, HTTP
+  başlığı olanları kendiliğinden ekler; başlıksız servisler ve masaüstü
+  kısayolları (.desktop/.app/.lnk) aday olarak listelenir, tek tıkla eklenir.
+  **➕ Kendi programını ekle** formu (`POST /api/sistem-ekle`): ad +
+  adres/port + isteğe bağlı başlatma komutu; kullanıcı sistemleri silinebilir
+  (`POST /api/sistem-sil`). Liste `panel/kullanici-sistemleri.json` (600,
+  git'e girmez) içinde saklanır.
 
 Ayarlar `ayarlar.json` (600) içinde saklanır. Host/Origin kontrolü var.
 Chat, model-mcp (3935) üzerinden konuşur; anahtar girilince doğrudan model cevaplar.

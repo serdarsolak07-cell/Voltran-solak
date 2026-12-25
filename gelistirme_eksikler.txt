@@ -166,3 +166,15 @@ EK (25 Aralik 2026 - TR|EN dugmesi + README + otomatik kurulum)
   modulleri yol ayari isteyebilir. Canli Win/Mac kurulum testi yok.
 - Kalan: GitHub karari + sir taramasi, gercek sablon + oyun canli
   testi, Google OAuth.
+
+EK (25 Aralik 2026 - Hazir Sistemler ekleme + otomatik tarama)
+======================================================================
+- Hazir Sistemler artik sabit liste degil: "Bilgisayari tara ve ekle"
+  (dinleyen portlar + bilinen servisler, HTTP baslikli olanlar otomatik,
+  masaustu kisayollari aday) + "Kendi programini ekle" formu + silme.
+  Liste panel/kullanici-sistemleri.json (600, git disi). Yerlesik
+  sistemler yalnizca bu bilgisayarda varsa gosterilir.
+- README EN/TR + panel README guncellendi. Test: panel/test_sistemler.py
+  gecti; kuru tarama 29 servis + 61 aday; canli ekle-sil dogrulandi.
+- Kalan: GitHub karari + sir taramasi, gercek sablon + oyun canli
+  testi, Google OAuth, Win/Mac canli kurulum+tarama testi.
