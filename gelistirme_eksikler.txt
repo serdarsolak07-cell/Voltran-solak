@@ -100,3 +100,10 @@ EK (25 Aralik 2026 02:39, Muse - Google panel bolumu)
 durumu + hizmet tercihleri + baglanma adimlari), GET /api/google-durum.
 Belirtec degeri gosterilmez. Google henuz bagli degil, acelesi yok;
 Serdar hazir oldugunda OAuth birlikte baglanacak. Test: panel/test_google.py gecti.
+
+EK (25 Aralik 2026, Muse - Oyuncu modu)
+======================================================================
+- Gorev modlarina Oyuncu eklendi (panel + ayar + beyin talimati + model
+  rotasi gemini/nvidia/openrouter/yerel). Test: panel/test_oyuncu.py gecti,
+  panel/model/beyin yeniden baslatildi, canlida dogrulandi.
+- Kalan: gercek sablon kaydi + otonom oyun canli telefon testi, Google OAuth.

@@ -86,6 +86,7 @@ TASK_ROUTES = {
     "yerel": ["yerel"],
     "ucuz": ["gemini", "nvidia", "openrouter", "deepseek", "yerel"],
     "zor": ["anthropic", "deepseek", "xai", "openrouter"],
+    "oyuncu": ["gemini", "nvidia", "openrouter", "yerel"],
 }
 
 
@@ -463,7 +464,7 @@ TOOLS = {
         "8 aktif saglayici + 39 profillik katalog; anahtar var/yok",
         {"type": "object", "properties": {}}),
     "model_sec": (tool_sec,
-        "Goreve gore saglayici onerisi ve yedek zinciri (kod/gorsel/genel/yerel/ucuz/zor)",
+        "Goreve gore saglayici onerisi ve yedek zinciri (kod/gorsel/genel/yerel/ucuz/zor/oyuncu)",
         {"type": "object", "properties": {"gorev": {"type": "string"}}}),
     "model_sohbet": (tool_sohbet,
         "Sohbet cagrisi; onay=true sart, saglayici verilmezse gorev zinciri",

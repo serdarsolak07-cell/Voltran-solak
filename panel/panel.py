@@ -176,7 +176,7 @@ def validate_ayarlar(d):
         elif k == "yenileme_sn": a[k] = max(0, min(300, int(v)))
         elif k == "dil" and v in ("tr", "en"): a[k] = v
         elif k == "saglayici" and (v == "otomatik" or v in {p["id"] for p in PROVIDERS}): a[k] = v
-        elif k == "gorev" and v in ("genel", "kod", "gorsel", "yerel", "ucuz", "zor"): a[k] = v
+        elif k == "gorev" and v in ("genel", "kod", "gorsel", "yerel", "ucuz", "zor", "oyuncu"): a[k] = v
         elif k == "model_adi": a[k] = str(v)[:120].strip()
         elif k == "yerel_model": a[k] = str(v)[:160].strip()
         elif k == "yerel_kaynak" and v in ("ollama", "lmstudio", "unsloth"): a[k] = v
@@ -895,7 +895,7 @@ body.side-closed aside{display:none}
 <select id="gorev" title="Görev">
 <option value="genel">Genel</option><option value="kod">Kod</option>
 <option value="gorsel">Görsel</option><option value="yerel">Yerel</option>
-<option value="ucuz">Ucuz</option><option value="zor">Zor iş</option></select>
+<option value="ucuz">Ucuz</option><option value="zor">Zor iş</option><option value="oyuncu">🎮 Oyuncu</option></select>
 </div>
 <div class="composer">
 <div id="secimler"></div>
@@ -952,7 +952,7 @@ body.side-closed aside{display:none}
 <div class="row"><label>Varsayılan görev</label>
 <select id="s-gorev"><option value="genel">Genel</option><option value="kod">Kod</option>
 <option value="gorsel">Görsel</option><option value="yerel">Yerel</option>
-<option value="ucuz">Ucuz</option><option value="zor">Zor iş</option></select></div>
+<option value="ucuz">Ucuz</option><option value="zor">Zor iş</option><option value="oyuncu">🎮 Oyuncu</option></select></div>
 <div class="row"><label>Model adı (boş = sağlayıcı varsayılanı)</label>
 <input type="text" id="s-model_adi" placeholder="örn. deepseek-chat" style="width:240px"></div>
 <div class="row"><label>Yerel model<small>Ollama / LM Studio / Unsloth listesinden seç; seçim kalıcı</small></label>

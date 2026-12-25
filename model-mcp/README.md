@@ -14,7 +14,7 @@ Python stdlib, bagimliliksiz, sadece 127.0.0.1.
 
 ## Araclar (7)
 - `model_saglayicilar` aktif + katalog, anahtar var/yok (deger asla yok)
-- `model_sec` goreve gore oneri + yedek zinciri (kod/gorsel/genel/yerel/ucuz/zor)
+- `model_sec` goreve gore oneri + yedek zinciri (kod/gorsel/genel/yerel/ucuz/zor/oyuncu)
 - `model_sohbet` onay=true sart; saglayici yoksa gorev zinciri sirayla denenir
 - `model_modeller` model listesi (dis ag onayli)
 - `model_test` kucuk ping (dis ag onayli; anahtar yoksa cagri yapilmaz)

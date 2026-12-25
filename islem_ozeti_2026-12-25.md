@@ -98,3 +98,12 @@ Klasör: /media/s/PROJELER/Voltran
 - Test: `panel/test_google.py` geçti (sekme HTML'de, durum uç noktası, tercih kaydet/geri al, belirteç sızıntısı yok). Panel yeniden başlatıldı, canlıda doğrulandı.
 - Yedek: `_yedekler/panel.py.yedek-20261225-google`.
 - Kalan eksikler: gerçek Google OAuth bağlantısı (Serdar hazır olduğunda, birlikte), gerçek buton şablon kaydı + otonom oyun canlı telefon testi.
+
+## Ek: Oyuncu Modu (25 Aralık 2026, Muse)
+
+- Serdar'ın isteğiyle görev modlarına (Genel/Kod/Görsel/Yerel/Ucuz/Zor iş) **🎮 Oyuncu** eklendi: panel ＋ menüsündeki Görev seçiminde ve Ayarlar > Model > Varsayılan görevde görünür, ayar olarak kaydedilir.
+- Beyin: `gorev=oyuncu` ise sistem talimatına OYUNCU MODU eklenir — yalnız telefon/masaüstü oyunu, kod/genel işle karışmaz; önce oyun profili, telefon oyununda telefon_* araçları + şablon/ekran inceleme, insan temposu, mağaza/ödeme ekranına asla girmez, dur denince durur.
+- Model rotası: `oyuncu` = gemini → nvidia → openrouter → yerel (görsel ağırlıklı).
+- Test: `panel/test_oyuncu.py` + sağlayıcı yönlendirme testleri + py_compile geçti. Panel/model/beyin yeniden başlatıldı, canlıda Oyuncu seçeneği (2 yerde) ve sağlık doğrulandı.
+- Sorun/çözüm: MuseLink ortamında PYTHONHOME/PYTHONPATH sızıntısı python'u bozuyor; komutlarda unset edildi (sonraki ajan dikkat etsin). Canlı telefon oyunu testi yapılmadı (telefon şarjda).
+- Kalan eksikler: gerçek buton şablon kaydı + otonom oyun canlı telefon testi, Google OAuth (acelesi yok).

@@ -1715,6 +1715,11 @@ def _oturum_olustur(body):
     else:
         sistem += ("\nMOD: Onayli. Yazma/komut islerinde sistem kullaniciya "
                    "soracak; planini soyleyip araci cagir.")
+    if body.get("gorev") == "oyuncu":
+        sistem += ("\nOYUNCU MODU: Bu gorev yalnizca telefon/masaustu oyunu oynamak icindir; "
+                   "kod/genel islerle karistirma. Once oyun_profili oku, yoksa arastirip kaydet. "
+                   "Telefon oyununda telefon_* araclarini, ekran okumada sablon/ekrani_incele kullan; "
+                   "insan temposunda oyna, magaza/odeme ekranina asla girme, dur denince hemen dur.")
     mesajlar = [{"role": "system", "content": sistem}]
     for d in dersleri_getir(mesaj):
         mesajlar.append({"role": "system", "content": d})
