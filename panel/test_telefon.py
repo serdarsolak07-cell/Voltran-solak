@@ -38,4 +38,14 @@ finally:
     post("/api/ayarlar", {"telefon_baglanti_tipi": once.get("telefon_baglanti_tipi", "wifi"),
                           "telefon_ip": once.get("telefon_ip", "192.168.1.149"),
                           "telefon_port": once.get("telefon_port", 0)})
+
+# QR eslestirme: QR uretilmeli, durum bekliyor olmali, iptal calismali
+assert "telefonQrBaslat" in h and "QR kodu ile" in h, "QR bolumu yok"
+s, r = post("/api/telefon-qr-baslat", {})
+assert s == 200 and r["ok"] and r["servis"].startswith("studio-"), r
+assert "<svg" in r["qr_svg"], "QR svg yok"
+s, d = get("/api/telefon-qr-durum"); q = json.loads(d)
+assert q["durum"] == "bekliyor" and q["kalan_sn"] > 0, q
+s, r = post("/api/telefon-qr-iptal", {})
+assert r["ok"] and json.loads(get("/api/telefon-qr-durum")[1])["durum"] == "kapali"
 print("telefon panel testi gecti; bagli=", t["bagli"], "wifi=", t["wifi_bagli"], "kablo=", t["kablo_bagli"])

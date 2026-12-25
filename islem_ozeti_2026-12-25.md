@@ -209,3 +209,42 @@ Klasör: /media/s/PROJELER/Voltran
 - Kalan eksikler: güncel IP:port ile Wi-Fi bağlantısı veya kablo,
   gerçek buton şablon kaydı + otonom oyun canlı telefon testi,
   Google OAuth (acelesi yok).
+
+## Ek: Telefon Bağlantısı + QR Eşleştirme (25 Aralık 2026, Muse)
+
+- Canlı bağlantı: Serdar'ın verdiği 192.168.1.1:4969 ve 192.168.1.254:37661
+  adresleri "Connection refused" verdi; ama telefon aslında mDNS TLS ile
+  zaten bağlıydı (`adb-tgbm9hpnlvayylvo-HDf2AP._adb-tls-connect._tcp`,
+  192.168.1.1:42285, Redmi 13 / 24040RN64Y). Mobil modül `telefon_ekran`
+  ile salt-okunur ekran görüntüsü alındı (dokunma yok): telefonda
+  "Kablosuz hata ayıklama" ekranı açık, IP:port 192.168.1.1:42285,
+  eşlenen cihaz s@s-MS-7C56 "Şu anda bağlı". Panelden
+  192.168.1.1:42285'e bağlanıldı ve ayarlara kaydedildi
+  (wifi_bagli=true, mobil modül telefon_bagli=true).
+- Düzeltme: `_adb-tls-connect` seri adlı cihaz artık "kablo" değil
+  "wifi" sayılıyor (telefon_durum tip sınıflandırması).
+- **QR kodu ile eşleştirme eklendi** (Telefon Bağlantısı sekmesi,
+  Wi-Fi bölümünün üstünde): "QR kodu göster" düğmesi tek kullanımlık
+  servis adı (`studio-<10 rastgele>`) + şifre üretir, AOSP/Android Studio
+  formatında `WIFI:T:ADB;S:servis;P:şifre;;` QR'i panelde SVG gösterir
+  (qrencode ile; yoksa hata mesajı). Arka planda 120 sn boyunca
+  `adb mdns services` izlenir; telefon QR'i tarayınca yayınladığı
+  `_adb-tls-pairing._tcp` servisi isimle eşleşince `adb pair ip:port`
+  (şifre stdin ile, diske yazılmaz), sonra aynı IP'nin
+  `_adb-tls-connect._tcp` servisine `adb connect` yapılır ve IP:port
+  ayarlara kaydedilir. Durum panelde canlı güncellenir
+  (bekliyor/eslesiyor/baglandi/hata/zaman_asimi), İptal düğmesi var.
+- Yeni uçlar: `POST /api/telefon-qr-baslat`, `GET /api/telefon-qr-durum`,
+  `POST /api/telefon-qr-iptal`.
+- Test: `panel/test_telefon.py` QR kontrolleriyle genişletildi
+  (QR bölümü, servis adı, SVG, bekliyor durumu, iptal) ve geçti;
+  google + oyuncu testleri de geçti. Panel yeniden başlatıldı (15 modül).
+  Gerçek QR tarama testi yapılmadı (telefon zaten eşli/bağlı; Serdar
+  isterse panelden QR gösterip telefondan tarayarak denenebilir).
+- Sorun/çözüm: MuseLink sandbox'ında curl libcurl hatası veriyor,
+  panel uçları python urllib ile çağrıldı; PYTHONHOME/PYTHONPATH
+  sızıntısı `env -u` ile temizlendi. Yedek:
+  panel/panel.py.yedek-20261225-qr-oncesi.
+- Kalan eksikler: gerçek buton şablon kaydı + otonom oyun canlı telefon
+  testi (telefon artık bağlı, hazır), QR tarama canlı testi (isteğe
+  bağlı), Google OAuth (acelesi yok).

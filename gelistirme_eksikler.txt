@@ -139,3 +139,16 @@ EK (25 Aralik 2026, Muse - Telefon baglantisi ayari)
   telefondaki Kablosuz hata ayiklama ekranindan alinmali veya kablo.
 - Kalan: telefon baglantisi + gercek sablon kaydi + otonom oyun canli
   testi, Google OAuth.
+
+EK (25 Aralik 2026, Muse - QR eslestirme + telefon baglandi)
+- Telefon mDNS TLS ile bagli bulundu (192.168.1.1:42285, Redmi 13);
+  ekran goruntusu alindi (Kablosuz hata ayiklama ekrani), dokunma yok.
+  Verilen 192.168.1.1:4969 ve 192.168.1.254:37661 reddedildi (portlar
+  degismis). _adb-tls-connect cihazi artik wifi sayiliyor.
+- Panel Telefon Baglantisi sekmesine QR eslestirme eklendi:
+  WIFI:T:ADB;S:studio-...;P:...;; QR (qrencode SVG), _adb-tls-pairing._tcp
+  mDNS izleme, adb pair + _adb-tls-connect._tcp adb connect otomatik,
+  IP:port ayarlara kaydedilir. Uclar: /api/telefon-qr-baslat|durum|iptal.
+  Test genisletildi ve gecti; gercek QR tarama testi yapilmadi.
+- Kalan: gercek sablon kaydi + otonom oyun canli testi (telefon bagli),
+  Google OAuth.

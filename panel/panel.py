@@ -3,7 +3,7 @@
 Python stdlib, bağımlılıksız, sadece 127.0.0.1.
 Ayarlar: panel/ayarlar.json · Model anahtarları: model-mcp/.env (600, değer asla dönmez)
 """
-import json, logging, logging.handlers, os, re, socket, subprocess, time, urllib.request, urllib.error, uuid
+import json, logging, logging.handlers, os, re, secrets, socket, string, subprocess, threading, time, urllib.request, urllib.error, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -249,7 +249,8 @@ def telefon_durum():
         if len(parca) < 2:
             continue
         seri, durum = parca[0], parca[1]
-        tip = "wifi" if re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}:\d+", seri) else \
+        tip = "wifi" if (re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}:\d+", seri)
+                         or "_adb-tls-connect" in seri) else \
             ("emulator" if seri.startswith("emulator-") else "kablo")
         cihazlar.append({"seri": seri, "durum": durum, "tip": tip,
                          "detay": " ".join(parca[2:])})
@@ -315,6 +316,126 @@ def telefon_baglan(body):
                       f"Baglanilamadi ({hedef}): {cikti[-200:]} Port degismis olabilir; "
                       "telefondaki Kablosuz hata ayiklama ekranindan guncel IP:port degerini kontrol et. "
                       "Ilk seferde eslestirme kodu gerekebilir.")}
+
+# --- QR kodu ile kablosuz ADB eslestirme (Android 11+) ---
+# Akis (AOSP/Android Studio ile ayni): QR icerigi WIFI:T:ADB;S:servis;P:sifre;;
+# Telefon QR'i tarayinca _adb-tls-pairing._tcp mDNS servisini o isimle yayinlar;
+# biz adb mdns services ile bulup adb pair, sonra _adb-tls-connect._tcp ile
+# adb connect yapariz. Sifre tek kullanimliktir, diske yazilmaz.
+_QR = {"servis": "", "sifre": "", "durum": "kapali", "mesaj": "", "bitis": 0.0}
+_QR_KILIT = threading.Lock()
+
+def _mdns_servisler():
+    """adb mdns services ciktisini [(instance, tip, ip, port)] listesine cevir."""
+    sonuc = []
+    for satir in _adb("mdns", "services", timeout=10).splitlines():
+        parca = satir.split()
+        if len(parca) >= 3 and parca[1].startswith("_adb"):
+            m = re.fullmatch(r"(.+):(\d+)", parca[2])
+            if m:
+                sonuc.append((parca[0], parca[1], m.group(1), int(m.group(2))))
+    return sonuc
+
+def _qr_svg(payload):
+    try:
+        r = subprocess.run(["qrencode", "-t", "SVG", "-m", "2", "-o", "-", payload],
+                           env=clean_env(), capture_output=True, text=True, timeout=10)
+        svg = r.stdout or ""
+        if "<svg" in svg:
+            svg = re.sub(r'width="[^"]*" height="[^"]*"',
+                         'width="260" height="260"', svg, count=1)
+            return svg[svg.index("<svg"):]
+    except Exception:
+        pass
+    return ""
+
+def _qr_izle(servis, sifre, bitis):
+    while time.time() < bitis:
+        with _QR_KILIT:
+            if _QR["servis"] != servis or _QR["durum"] != "bekliyor":
+                return
+        hedef = None
+        for instance, tip, ip, port in _mdns_servisler():
+            if tip == "_adb-tls-pairing._tcp" and instance == servis:
+                hedef = (ip, port)
+                break
+        if hedef:
+            ip, port = hedef
+            with _QR_KILIT:
+                _QR.update(durum="eslesiyor",
+                           mesaj=f"Telefon goruldu ({ip}:{port}), eslestiriliyor...")
+            try:
+                r = subprocess.run(["adb", "pair", f"{ip}:{port}"],
+                                   input=sifre + "\n", env=clean_env(),
+                                   capture_output=True, text=True, timeout=30)
+                cikti = ((r.stdout or "") + (r.stderr or "")).strip()
+            except Exception as e:
+                cikti = f"adb pair hatasi: {type(e).__name__}: {e}"
+            if "successfully paired" not in cikti.lower():
+                with _QR_KILIT:
+                    _QR.update(durum="hata", sifre="",
+                               mesaj="Eslestirme olmadi: " + cikti[-200:])
+                return
+            # Eslesti: ayni IP'nin _adb-tls-connect servisine baglan
+            baglandi = ""
+            for _ in range(15):
+                for instance, tip, cip, cport in _mdns_servisler():
+                    if tip == "_adb-tls-connect._tcp" and cip == ip:
+                        cikti2 = _adb("connect", f"{cip}:{cport}", timeout=20)
+                        if "connected" in cikti2.lower():
+                            baglandi = f"{cip}:{cport}"
+                            save_ayarlar(validate_ayarlar(
+                                {"telefon_baglanti_tipi": "wifi",
+                                 "telefon_ip": cip, "telefon_port": cport}))
+                            break
+                if baglandi or telefon_durum()["bagli"]:
+                    break
+                time.sleep(2)
+            with _QR_KILIT:
+                _QR.update(durum="baglandi", sifre="",
+                           mesaj=("QR ile eslesti ve baglandi"
+                                  + (f": {baglandi}" if baglandi else
+                                     " (adb otomatik baglandi)") + "."))
+            return
+        time.sleep(2)
+    with _QR_KILIT:
+        if _QR["servis"] == servis and _QR["durum"] == "bekliyor":
+            _QR.update(durum="zaman_asimi", sifre="",
+                       mesaj="QR taranmadi (120 sn). Yeni QR olusturup tekrar dene.")
+
+def telefon_qr_baslat():
+    harfler = string.ascii_letters + string.digits
+    servis = "studio-" + "".join(secrets.choice(harfler) for _ in range(10))
+    sifre = "".join(secrets.choice(harfler) for _ in range(12))
+    payload = f"WIFI:T:ADB;S:{servis};P:{sifre};;"
+    svg = _qr_svg(payload)
+    if not svg:
+        raise ValueError("QR uretilemedi: qrencode bulunamadi "
+                         "(sudo apt install qrencode)")
+    bitis = time.time() + 120
+    with _QR_KILIT:
+        _QR.update(servis=servis, sifre=sifre, durum="bekliyor",
+                   mesaj="QR hazir: telefonda 'Cihazi QR kodu ile esle' ile tara.",
+                   bitis=bitis)
+    threading.Thread(target=_qr_izle, args=(servis, sifre, bitis),
+                     daemon=True).start()
+    return {"ok": True, "servis": servis, "qr_svg": svg, "sure_sn": 120,
+            "durum": "bekliyor",
+            "mesaj": "Telefonda: Kablosuz hata ayiklama > Cihazi QR kodu ile "
+                     "esle, bu QR'i tara. Eslestirme ve baglanti otomatik."}
+
+def telefon_qr_durum():
+    with _QR_KILIT:
+        d = dict(_QR)
+    return {"durum": d["durum"], "mesaj": d["mesaj"], "servis": d["servis"],
+            "kalan_sn": max(0, int(d["bitis"] - time.time()))
+            if d["durum"] in ("bekliyor", "eslesiyor") else 0}
+
+def telefon_qr_iptal():
+    with _QR_KILIT:
+        _QR.update(servis="", sifre="", durum="kapali", mesaj="QR iptal edildi.")
+    return {"ok": True, "durum": "kapali"}
+
 
 def telefon_kes(body):
     body = body if isinstance(body, dict) else {}
@@ -1145,6 +1266,12 @@ body.side-closed aside{display:none}
 <div class="row"><label>Tercih edilen bağlantı<small>Wi-Fi = kablosuz ADB · Kablo = USB</small></label>
 <select id="s-telefon_baglanti_tipi"><option value="wifi">📶 Wi-Fi</option><option value="kablo">🔌 Kablo (USB)</option></select></div>
 <div class="row"><label>Açılışta kayıtlı Wi-Fi adresine otomatik bağlanmayı dene</label><input type="checkbox" id="s-telefon_otomatik_baglan"></div>
+<div class="sec" style="padding-left:0">📷 QR kodu ile eşleştir (en kolay)</div>
+<p class="mut">1) Aşağıdan QR oluştur. 2) Telefonda <b>Ayarlar → Geliştirici seçenekleri → Kablosuz hata ayıklama → Cihazı QR kodu ile eşle</b> aç. 3) QR'i tara; eşleştirme ve bağlantı otomatik yapılır, IP/port yazmana gerek yok.</p>
+<div class="row"><label>QR eşleştirme</label>
+<span><button class="btn ghost sm" onclick="telefonQrBaslat()">QR kodu göster</button>
+<button class="btn ghost sm" onclick="telefonQrIptal()">İptal</button></span></div>
+<div id="telefon-qr" style="margin:8px 0"></div>
 <div class="sec" style="padding-left:0">📶 Wi-Fi ile bağlan</div>
 <div class="row"><label>Telefon IP adresi<small>Telefonda: Ayarlar → Geliştirici seçenekleri → Kablosuz hata ayıklama ekranındaki IP</small></label>
 <input type="text" id="s-telefon_ip" placeholder="192.168.1.149" style="width:170px"></div>
@@ -1394,6 +1521,23 @@ async function telefonBaglan(tip){const e=$('telefon-durum');e.textContent='bağ
  try{const r=await jpost('/api/telefon-baglan',{tip:tip,ip:$('s-telefon_ip').value,port:parseInt($('s-telefon_port').value)||0});
   toast(r.mesaj||r.error||'');await loadTelefon();if(r.mesaj)e.innerHTML+='<div class="mut" style="margin-top:6px">'+esc(r.mesaj)+'</div>';
  }catch(err){e.textContent='Bağlantı hatası: '+err}}
+
+let qrTimer=null;
+async function telefonQrBaslat(){const e=$('telefon-qr');e.textContent='QR oluşturuluyor…';
+ try{const r=await jpost('/api/telefon-qr-baslat',{});
+  if(r.error){e.textContent='Hata: '+r.error;return}
+  e.innerHTML='<div style="background:#fff;display:inline-block;padding:8px;border-radius:8px">'+r.qr_svg+'</div>'
+   +'<div class="mut" id="telefon-qr-durum" style="margin-top:6px">'+esc(r.mesaj)+'</div>';
+  clearInterval(qrTimer);
+  qrTimer=setInterval(async()=>{try{const d=await jget('/api/telefon-qr-durum');
+   const el=$('telefon-qr-durum');if(el)el.textContent=d.mesaj+(d.kalan_sn?' ('+d.kalan_sn+' sn)':'');
+   if(['baglandi','hata','zaman_asimi','kapali'].includes(d.durum)){clearInterval(qrTimer);
+    if(d.durum==='baglandi'){toast('Telefon QR ile bağlandı ✓');loadTelefon()}}
+  }catch(err){clearInterval(qrTimer)}},2000);
+ }catch(err){e.textContent='QR hatası: '+err}}
+async function telefonQrIptal(){clearInterval(qrTimer);
+ try{await jpost('/api/telefon-qr-iptal',{})}catch(err){}
+ const e=$('telefon-qr');if(e)e.textContent='QR iptal edildi.'}
 async function telefonKes(){try{const r=await jpost('/api/telefon-kes',{ip:$('s-telefon_ip').value,port:parseInt($('s-telefon_port').value)||0});
  toast(r.mesaj||'');loadTelefon()}catch(err){toast('Hata: '+err)}}
 async function loadSaglik(){try{const s=await jget('/api/saglik');const e=await jget('/api/etkinlik');
@@ -1891,6 +2035,8 @@ class H(BaseHTTPRequestHandler):
             self._send(200, google_durum())
         elif p == "/api/telefon-durum":
             self._send(200, telefon_durum())
+        elif p == "/api/telefon-qr-durum":
+            self._send(200, telefon_qr_durum())
         elif p == "/api/sistemler":
             self._send(200, {"sistemler": systems_status()})
         elif p == "/api/dosya-liste":
@@ -1997,6 +2143,10 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, telefon_baglan(body))
             elif p == "/api/telefon-kes":
                 self._send(200, telefon_kes(body))
+            elif p == "/api/telefon-qr-baslat":
+                self._send(200, telefon_qr_baslat())
+            elif p == "/api/telefon-qr-iptal":
+                self._send(200, telefon_qr_iptal())
             elif p == "/api/sistem":
                 self._send(200, {"ok": True, **system_launch(str(body.get("id", "")))})
             elif p == "/api/modul":
