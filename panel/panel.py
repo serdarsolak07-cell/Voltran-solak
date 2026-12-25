@@ -106,6 +106,7 @@ DEFAULTS = {
     "tts_motor": "kapali", "tts_otomatik_oku": False, "tts_hiz": 1.0, "tts_perde": 1.0,
     "gecmis_sakla": True, "enter_gonder": True, "gecmis_mesaj_sayisi": 20,
     "aktif_bot": "voltran",
+    "google_gmail": True, "google_takvim": True, "google_drive": True,
 }
 # Masaüstündeki hazır sistemler: id, ad, port(0=yok), url, başlatma komutu(whitelist)
 SYSTEMS = [
@@ -195,8 +196,29 @@ def validate_ayarlar(d):
         elif k == "aktif_bot": a[k] = str(v)[:40]
         elif k in ("dar_sidebar", "modul_aciklama", "yedek_zinciri",
                    "ses_otomatik_gonder", "tts_otomatik_oku",
-                   "gecmis_sakla", "enter_gonder"): a[k] = bool(v)
+                   "gecmis_sakla", "enter_gonder",
+                   "google_gmail", "google_takvim", "google_drive"): a[k] = bool(v)
     return a
+
+def google_durum():
+    """Google baglanti durumu; belirtec degeri asla donmez."""
+    bagli = False
+    try:
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location("baglayicilar", VOLTRAN / "ortak" / "baglayicilar.py")
+        _mod = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_mod)
+        bagli = bool(_mod.durum().get("gmail"))
+    except Exception:
+        bagli = False
+    a = load_ayarlar()
+    return {"bagli": bagli,
+            "gmail": {"bagli": bagli, "etkin": bool(a.get("google_gmail", True))},
+            "takvim": {"bagli": bagli, "etkin": bool(a.get("google_takvim", True))},
+            "drive": {"bagli": bagli, "etkin": bool(a.get("google_drive", True))},
+            "token_dosya": "data/google-token.json",
+            "kapsamlar": ["gmail.readonly", "calendar.readonly", "drive.readonly"],
+            "not": ("Google bağlı (salt-okunur)." if bagli else
+                    "Google bağlı değil. Bağlantı isteğe bağlı; hazır olduğunda aşağıdaki adımlarla OAuth belirteci data/google-token.json içine konur. Belirteç panele gösterilmez, gönderim yapılmaz.")}
 
 def port_open(p):
     try:
@@ -866,6 +888,7 @@ body.side-closed aside{display:none}
 <button type="button" class="chip" onclick="openSettings('sistemler')">🖥️ Hazır Sistemler</button>
 <button type="button" class="chip" onclick="openSettings('model')">🤖 Model ayarları</button>
 <button type="button" class="chip" onclick="openSettings('ses')">🎤 Ses ayarları</button>
+<button type="button" class="chip" onclick="openSettings('google')">🔗 Google Bağlantısı</button>
 <button type="button" class="chip" onclick="openSettings('genel')">⚙ Ayarlar</button>
 </div>
 <div class="plussec">Çalışma modu</div><div class="plusrow"><button type="button" class="chip" id="mod-onayli" onclick="setMod('onayli')">🛡️ Onaylı mod</button><button type="button" class="chip" id="mod-otomatik" onclick="setMod('otomatik')">🤖 Her şeyi kendisi yapsın</button></div><div class="plussec">Görev</div>
@@ -906,6 +929,7 @@ body.side-closed aside{display:none}
 <button class="tab" data-p="mcp">MCP Modüller</button>
 <button class="tab" data-p="sistemler">Hazır Sistemler</button>
 <button class="tab" data-p="ses">Ses / Mikrofon</button>
+<button class="tab" data-p="google" onclick="loadGoogle()">Google Bağlantısı</button>
 <button class="tab" data-p="sohbet">Sohbet</button><button class="tab" data-p="saglik" onclick="loadSaglik()">Sağlık &amp; Etkinlik</button></div>
 
 <div class="pane on" id="p-genel">
@@ -979,6 +1003,25 @@ body.side-closed aside{display:none}
 <button class="btn ghost sm" onclick="sesAction('baslat')">Başlat</button>
 <button class="btn ghost sm" onclick="sesAction('durdur')">Durdur</button>
 <button class="btn ghost sm" onclick="speak(A.dil==='en'?'Hello friend, Voltran Solak voice test.':'Merhaba dostum, Voltran Solak ses testi.')">Sesi dene 🔊</button></div>
+</div>
+
+<div class="pane" id="p-google">
+<p class="mut">Gmail, Google Takvim ve Google Drive için isteğe bağlı bağlantı. Salt-okunur ve taslak odaklıdır: onaysız e-posta gönderilmez, takvim/Drive değiştirilmez. Bağlı olmasa da Voltran çalışır.</p>
+<div id="google-durum" style="margin:10px 0">durum bakılıyor…</div>
+<button class="btn ghost sm" onclick="loadGoogle()">Durumu yenile</button>
+<div class="sec" style="padding-left:0">Kullanılacak hizmetler</div>
+<div class="row"><label>Gmail<small>Posta arama/okuma, taslak hazırlama</small></label><input type="checkbox" id="s-google_gmail"></div>
+<div class="row"><label>Google Takvim<small>Yaklaşan etkinlikleri okuma</small></label><input type="checkbox" id="s-google_takvim"></div>
+<div class="row"><label>Google Drive<small>Dosya arama/okuma</small></label><input type="checkbox" id="s-google_drive"></div>
+<p class="mut">Seçimleri üstteki <b>Kaydet</b> düğmesiyle sakla.</p>
+<div class="sec" style="padding-left:0">Bağlanma adımları (hazır olduğunda)</div>
+<ol class="mut" style="line-height:1.7;padding-left:20px">
+<li><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener" style="color:var(--acc)">Google Cloud Console</a> içinde OAuth istemcisi oluştur.</li>
+<li>Salt-okunur kapsamları seç: <code>gmail.readonly</code>, <code>calendar.readonly</code>, <code>drive.readonly</code>.</li>
+<li>Onay sonrası alınan belirteci <code>data/google-token.json</code> dosyasına koy (600 izin). Belirteci sohbete/panele yapıştırma; panelde gösterilmez.</li>
+<li>Buraya dönüp <b>Durumu yenile</b> düğmesine bas; hizmetler yeşil görünmelidir.</li>
+</ol>
+<p class="mut">Bağlantıyı kaldırmak istersen belirteç dosyasını sil ve <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener" style="color:var(--acc)">Google hesap izinlerinden</a> erişimi kaldır.</p>
 </div>
 
 <div class="pane" id="p-sohbet">
@@ -1172,7 +1215,7 @@ function fillSettings(){
  'temperature','max_tokens','sistem_promptu','mikrofon','stt_dil','tts_motor','tts_hiz','tts_perde',
  'gecmis_mesaj_sayisi']){const e=$('s-'+k);if(e)e.value=A[k]}
  for(const k of ['dar_sidebar','modul_aciklama','yedek_zinciri','ses_otomatik_gonder',
- 'tts_otomatik_oku','gecmis_sakla','enter_gonder']){const e=$('s-'+k);if(e)e.checked=!!A[k]}
+ 'tts_otomatik_oku','gecmis_sakla','enter_gonder','google_gmail','google_takvim','google_drive']){const e=$('s-'+k);if(e)e.checked=!!A[k]}
  updLabels();
 }
 function updLabels(){$('fsval').textContent=$('s-yazi_boyutu').value+'px';
@@ -1184,11 +1227,11 @@ async function saveSettings(){
  for(const k of ['tema','vurgu','dil','saglayici','gorev','model_adi','sistem_promptu','mikrofon','stt_dil','tts_motor'])d[k]=$('s-'+k).value;
  for(const k of ['yazi_boyutu','yenileme_sn','max_tokens','gecmis_mesaj_sayisi'])d[k]=parseInt($('s-'+k).value)||0;
  for(const k of ['temperature','tts_hiz','tts_perde'])d[k]=parseFloat($('s-'+k).value);
- for(const k of ['dar_sidebar','modul_aciklama','yedek_zinciri','ses_otomatik_gonder','tts_otomatik_oku','gecmis_sakla','enter_gonder'])d[k]=$('s-'+k).checked;
+ for(const k of ['dar_sidebar','modul_aciklama','yedek_zinciri','ses_otomatik_gonder','tts_otomatik_oku','gecmis_sakla','enter_gonder','google_gmail','google_takvim','google_drive'])d[k]=$('s-'+k).checked;
  const r=await jpost('/api/ayarlar',d);
  if(r.ok){A=r.ayarlar;applySettings();loadMods();toast('Ayarlar kaydedildi ✓')}else toast('Hata: '+(r.error||''));
 }
-function openSettings(tab){$('plusmenu').classList.remove('open');$('modal').classList.add('open');fillSettings();loadProviders();loadMcp();loadSystems();sesDurum();
+function openSettings(tab){$('plusmenu').classList.remove('open');$('modal').classList.add('open');fillSettings();loadProviders();loadMcp();loadSystems();sesDurum();loadGoogle();
  if(tab){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.p===tab));
   document.querySelectorAll('.pane').forEach(x=>x.classList.remove('on'));$('p-'+tab).classList.add('on')}}
 function closeSettings(){$('modal').classList.remove('open')}
@@ -1198,6 +1241,10 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
  document.querySelectorAll('.pane').forEach(x=>x.classList.remove('on'));
  $('p-'+t.dataset.p).classList.add('on')});
 
+async function loadGoogle(){const e=$('google-durum');if(!e)return;try{const g=await jget('/api/google-durum');
+ const satir=(ad,x)=>'<div>'+(x.bagli?'🟢':'⚪')+' <b>'+ad+'</b> — '+(x.bagli?'bağlı':'bağlı değil')+(x.etkin?'':' · kapalı (tercih)')+'</div>';
+ e.innerHTML=satir('Gmail',g.gmail)+satir('Google Takvim',g.takvim)+satir('Google Drive',g.drive)+'<div class="mut" style="margin-top:6px">'+esc(g.not)+'</div>';
+}catch(err){e.textContent='Google durumu alınamadı: '+err}}
 async function loadSaglik(){try{const s=await jget('/api/saglik');const e=await jget('/api/etkinlik');
 $('saglik-ozet').innerHTML='<b>'+s.acik_sayisi+'/'+s.toplam+' modül açık</b> · GPU: '+(s.gpu||'-')+'<br>Görevler: '+JSON.stringify(s.gorev_durumlari||{})+'<br>Son yedek: '+(s.son_yedek||'-')+'<br>'+s.moduller.map(m=>(m.acik?'🟢':'🔴')+' '+m.id+' :'+m.port).join(' · ');
 $('etkinlik-liste').innerHTML='<h4>Canlı Etkinlik Akışı</h4>'+(e.etkinlikler||[]).slice(0,50).map(x=>'<div class="mut">'+new Date(x.zaman*1000).toLocaleTimeString()+' · '+x.kaynak+' · '+x.olay+' · '+(x.detay||'')+'</div>').join('');
@@ -1689,6 +1736,8 @@ class H(BaseHTTPRequestHandler):
             self._send(200, {"modules": modules_status()})
         elif p == "/api/ayarlar":
             self._send(200, load_ayarlar())
+        elif p == "/api/google-durum":
+            self._send(200, google_durum())
         elif p == "/api/sistemler":
             self._send(200, {"sistemler": systems_status()})
         elif p == "/api/dosya-liste":

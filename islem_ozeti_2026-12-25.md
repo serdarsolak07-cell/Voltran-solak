@@ -86,3 +86,15 @@ Klasör: /media/s/PROJELER/Voltran
 6. KAYDEDİLEN DİĞER BELGELER
 ======================================================================
 - `/media/s/PROJELER/Voltran/gelistirme_eksikler.txt`: Voltran Solak için 7 maddelik 2026 geliştirme ve eksikler listesi (OpenCV hızlı buton tanıma, uzun döngü kararlılığı, koordinat isabeti, günlük hesap bağlayıcıları, zamanlı rutin/bildirim, merkezi bakım arayüzü, web panelinde canlı arka plan etkinlik akışı).
+
+---
+
+## Ek: Panel Ayarlarına Google Bağlantı Bölümü (25 Aralık 2026, 02:39 CET, Muse)
+
+- Serdar'ın isteğiyle Voltran paneli (3950) **Ayarlar** içine **Google Bağlantısı** sekmesi eklendi; ayrıca ＋ menüsünde kısayolu var.
+- Sekmede Gmail / Google Takvim / Google Drive durumu (bağlı / bağlı değil), hizmet tercihleri (aç/kapa, `panel/ayarlar.json` içinde `google_gmail`, `google_takvim`, `google_drive`), salt-okunur kapsamlar ve hazır olduğunda bağlanma adımları görünüyor.
+- Yeni uç nokta: `GET /api/google-durum` — `ortak/baglayicilar.py` durumunu okur; **belirteç değeri asla dönmez/gösterilmez**.
+- Bağlantı isteğe bağlı: şu an Google bağlı değil (`bagli: false`), acelesi yok; bağlanmak istenirse OAuth belirteci `data/google-token.json` (600 izin) içine konur, panelden "Durumu yenile" ile doğrulanır. Gönderim/değiştirme yok, salt-okunur + taslak odaklı.
+- Test: `panel/test_google.py` geçti (sekme HTML'de, durum uç noktası, tercih kaydet/geri al, belirteç sızıntısı yok). Panel yeniden başlatıldı, canlıda doğrulandı.
+- Yedek: `_yedekler/panel.py.yedek-20261225-google`.
+- Kalan eksikler: gerçek Google OAuth bağlantısı (Serdar hazır olduğunda, birlikte), gerçek buton şablon kaydı + otonom oyun canlı telefon testi.

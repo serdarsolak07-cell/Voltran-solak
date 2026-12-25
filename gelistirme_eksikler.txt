@@ -93,3 +93,10 @@ EK (25 Aralik 2026 gece, Muse - ikinci tur)
   406/401 hatasi duzeldi, canli dogrulandi. Beyin yeniden baslatildi.
 - Kalan: Google OAuth (kullanici), gercek sablon kaydi + otonom oyun
   canli telefon testi.
+
+EK (25 Aralik 2026 02:39, Muse - Google panel bolumu)
+======================================================================
+- Panel Ayarlar icine Google Baglantisi sekmesi eklendi (Gmail/Takvim/Drive
+durumu + hizmet tercihleri + baglanma adimlari), GET /api/google-durum.
+Belirtec degeri gosterilmez. Google henuz bagli degil, acelesi yok;
+Serdar hazir oldugunda OAuth birlikte baglanacak. Test: panel/test_google.py gecti.
