@@ -107,3 +107,44 @@ Klasör: /media/s/PROJELER/Voltran
 - Test: `panel/test_oyuncu.py` + sağlayıcı yönlendirme testleri + py_compile geçti. Panel/model/beyin yeniden başlatıldı, canlıda Oyuncu seçeneği (2 yerde) ve sağlık doğrulandı.
 - Sorun/çözüm: MuseLink ortamında PYTHONHOME/PYTHONPATH sızıntısı python'u bozuyor; komutlarda unset edildi (sonraki ajan dikkat etsin). Canlı telefon oyunu testi yapılmadı (telefon şarjda).
 - Kalan eksikler: gerçek buton şablon kaydı + otonom oyun canlı telefon testi, Google OAuth (acelesi yok).
+
+## Ek: Playwright MCP + Chrome DevTools MCP slim (25 Aralık 2026, Muse)
+
+- Serdar onayıyla iki ayrı tarayıcı modülü bağlandı (port envanterinde
+  3942/3943 boştu, canlı ss ile de doğrulandı):
+  - **tarayici-mcp (3942)**: Microsoft Playwright MCP `@playwright/mcp`
+    0.0.88, headless Chrome, izole profil, `--no-sandbox`,
+    http://127.0.0.1:3942/mcp. 25 araçtan güvenli alt küme beyne bağlandı:
+    pw_ac, pw_ekran, pw_tikla, pw_yaz, pw_tus, pw_bekle, pw_geri,
+    pw_sekmeler, pw_konsol, pw_ag, pw_kapat. `browser_run_code_unsafe`
+    ve dosya yükleme bilerek bağlanmadı.
+  - **devtools-mcp (3943)**: Google Chrome DevTools MCP
+    `chrome-devtools-mcp` 1.17.0 **slim** (yalnız navigate/evaluate/
+    screenshot), mcp-proxy köprüsüyle http://127.0.0.1:3943/mcp,
+    istatistik/CrUX kapalı. Beyin araçları: dt_ac, dt_js (onaylı), dt_goruntu.
+- Beyin: oturumlu MCP desteği eklendi (initialize + Mcp-Session-Id,
+  oturum düşerse bir kez yeniden açar); finansal engel pw/dt için de
+  geçerli (ödeme/mağaza/banka adresi, kart/IBAN girişi sert engelli).
+  Araç sayısı 54 -> 68, modül 12 -> 14 (hepsi açık).
+- Panelde iki yeni modül kartı (toplam 15/15 açık), bakim-mcp sağlık
+  listesi 15/15, başlat/durdur/autostart/gözetmen listelerine eklendi,
+  ADRESLER.txt güncellendi. İç tarayici_* araçları da duruyor.
+- Testler: iki modülde initialize+tools/list (25 ve 3 araç), beyin
+  üzerinden example.com açma (PW snapshot + DT navigate + dt_js başlık
+  "Example Domain"), PayPal adresi engeli, paralel araç + oyuncu testleri,
+  py_compile. Beyin/panel/bakım yeniden başlatıldı, canlı sağlık doğrulandı.
+- Karşılaşılan sorunlar/çözümler (sonraki ajan dikkat):
+  1. İki sunucu da oturumsuz tools/call kabul etmiyor (400); beyne oturum
+     yönetimi eklendi.
+  2. MuseLink sandbox'ında TMPDIR silinen iş klasörüne işaret ediyordu,
+     Playwright mkdtemp hatası verdi; baslat.sh içinde TMPDIR modülün
+     `.run/tmp` klasörüne sabitlendi.
+  3. Chrome sandbox içinde açılamadı ("Target page closed");
+     PW `--no-sandbox`, DevTools `--chromeArg=--no-sandbox` eklendi.
+  4. npm önbelleği (~/.npm) root-owned dosyalar yüzünden EACCES veriyor;
+     `npm_config_cache=$PWD/.run/npm-cache` ile kuruldu.
+  5. PYTHONHOME/PYTHONPATH/LD_LIBRARY_PATH sızıntısı python ve curl'ü
+     bozuyor; komutlarda unset edilmeli.
+- Kalan eksikler: gerçek buton şablon kaydı + otonom oyun canlı telefon
+  testi, Google OAuth (acelesi yok). Tarayıcı profilleri izole olduğu
+  için girişli siteler bu modüllerde çalışmaz (bilerek).

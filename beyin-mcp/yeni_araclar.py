@@ -33,6 +33,9 @@ MODUL_LISTESI = [
     ("arama-mcp", "Web Arama", 3938, None, "Coklu kaynak web arama"),
     ("talimat-mcp", "Talimat / SpecKit", 3939, None, "Sartname + plan + gorev"),
     ("mobilerun", "Mobil / Mobilerun", 3940, None, "Telefon kontrolu (Redmi 13, ADB)"),
+    ("bakim-mcp", "Bakim / Saglik", 3941, None, "Saglik, etkinlik, rutin, baglayici"),
+    ("tarayici-mcp", "Tarayici / Playwright", 3942, None, "Playwright MCP web otomasyonu"),
+    ("devtools-mcp", "DevTools / Chrome", 3943, None, "Chrome DevTools MCP slim (3 arac)"),
     ("ortak-hafiza", "Ortak Hafiza (asil)", 8795, None, "Orijinal Ortak Hafiza"),
 ]
 

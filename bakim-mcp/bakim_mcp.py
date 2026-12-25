@@ -11,7 +11,7 @@ from ortak.sablon_tanima import sablon_bul, sablon_listele
 PORT = int(os.environ.get("VOLTRAN_BAKIM_PORT", "3941"))
 MODULLER = [("skill-mcp",3921),("plugin-mcp",3923),("tools-mcp",3926),("kod-mcp",3928),
  ("gozcu-mcp",3930),("web-mcp",3932),("model-mcp",3934),("beyin-mcp",3936),
- ("arama-mcp",3938),("talimat-mcp",3939),("mobilerun",3940),("bakim-mcp",3941),("panel",3950)]
+ ("arama-mcp",3938),("talimat-mcp",3939),("mobilerun",3940),("bakim-mcp",3941),("tarayici-mcp",3942),("devtools-mcp",3943),("panel",3950)]
 def _port_acik(port):
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=1): return True

@@ -49,3 +49,5 @@ NOT
   durdurulanlara dokunmaz).
 - Bu dosyada token/sifre/anahtar yoktur.
 - bakim-mcp:        3941 (panel+MCP, saglik/etkinlik/rutin/baglayici)
+- tarayici-mcp:     3942 (Playwright MCP, http://127.0.0.1:3942/mcp)
+- devtools-mcp:     3943 (Chrome DevTools MCP slim, http://127.0.0.1:3943/mcp)

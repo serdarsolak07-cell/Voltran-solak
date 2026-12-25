@@ -44,6 +44,8 @@ MODULES = [
     ("talimat-mcp", "Talimat / SpecKit", 3939, 3939, "Şartname + plan + görev + talimat üretici"),
     ("mobilerun", "Mobil / Mobilerun", 3940, 3940, "Telefon kontrolü (Redmi 13, Mobilerun + ADB)"),
     ("bakim-mcp", "Bakım / Sağlık", 3941, 3941, "Sistem sağlığı, etkinlik akışı, rutinler, bağlayıcılar"),
+    ("tarayici-mcp", "Tarayıcı / Playwright", 3942, 3942, "Playwright MCP: web otomasyonu, snapshot/ref tıklama"),
+    ("devtools-mcp", "DevTools / Chrome", 3943, 3943, "Chrome DevTools MCP slim: gezinme, JS, ekran görüntüsü"),
 ]
 STDIO = {
     "skill-mcp": "bash /media/s/PROJELER/Voltran/skill-mcp/scripts/mcp.sh",
@@ -59,6 +61,8 @@ STDIO = {
     "talimat-mcp": "bash /media/s/PROJELER/Voltran/talimat-mcp/scripts/mcp.sh",
     "mobilerun": "bash /media/s/PROJELER/Voltran/mobilerun/scripts/mcp.sh",
     "bakim-mcp": "bash /media/s/PROJELER/Voltran/bakim-mcp/scripts/mcp.sh",
+    "tarayici-mcp": "bash /media/s/PROJELER/Voltran/tarayici-mcp/scripts/mcp.sh",
+    "devtools-mcp": "bash /media/s/PROJELER/Voltran/devtools-mcp/scripts/mcp.sh",
 }
 PROVIDERS = [
     {"id": "deepseek", "ad": "DeepSeek", "env": "DEEPSEEK_API_KEY",

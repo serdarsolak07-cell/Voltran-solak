@@ -86,6 +86,7 @@ MODULLER = {  # ad -> (mcp portu, config klasoru or None)
     "model": (3935, "model-mcp"), "hafiza": (8795, None),
     "arama": (3938, None), "talimat": (3939, None),
     "mobil": (3940, None), "bakim": (3941, None),
+    "tarayici": (3942, None), "devtools": (3943, None),
 }
 
 def modul_token(klasor):
@@ -99,23 +100,56 @@ def modul_token(klasor):
     except Exception:
         return ""
 
+OTURUMLU_MODULLER = {"tarayici", "devtools"}  # initialize + Mcp-Session-Id ister
+_MCP_OTURUM = {}
+
+def _mcp_istek(port, payload, token="", oturum_id="", timeout=120):
+    headers = {"Content-Type": "application/json",
+               "Accept": "application/json, text/event-stream"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if oturum_id:
+        headers["Mcp-Session-Id"] = oturum_id
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/mcp",
+        data=json.dumps(payload).encode(), headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace"), r.headers.get("Mcp-Session-Id") or oturum_id
+
+def _mcp_oturum_ac(modul, port, token, timeout):
+    govde, sid = _mcp_istek(port, {"jsonrpc": "2.0", "id": 0, "method": "initialize",
+        "params": {"protocolVersion": "2025-03-26", "capabilities": {},
+                   "clientInfo": {"name": "voltran-beyin", "version": "1"}}},
+        token=token, timeout=timeout)
+    _MCP_OTURUM[modul] = sid
+    try:
+        _mcp_istek(port, {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                   token=token, oturum_id=sid, timeout=10)
+    except Exception:
+        pass
+    return sid
+
 def mcp_call(modul, tool, args, timeout=120, with_structured=False):
     port, klasor = MODULLER[modul]
     token = modul_token(klasor)
     payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                "params": {"name": tool, "arguments": args or {}}}
-    req = urllib.request.Request(
-        f"http://127.0.0.1:{port}/mcp",
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-                 **({"Authorization": f"Bearer {token}"} if token else {})})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        govde = r.read().decode("utf-8", "replace")
+    if modul in OTURUMLU_MODULLER:
+        sid = _MCP_OTURUM.get(modul) or _mcp_oturum_ac(modul, port, token, timeout)
         try:
-            data = json.loads(govde)
-        except Exception:
-            satirlar = [x[5:].strip() for x in govde.splitlines() if x.startswith("data:")]
-            data = json.loads(satirlar[-1]) if satirlar else {}
+            govde, _ = _mcp_istek(port, payload, token=token, oturum_id=sid, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            if e.code not in (400, 404):
+                raise
+            _MCP_OTURUM.pop(modul, None)  # oturum dusmus: bir kez yeniden ac
+            sid = _mcp_oturum_ac(modul, port, token, timeout)
+            govde, _ = _mcp_istek(port, payload, token=token, oturum_id=sid, timeout=timeout)
+    else:
+        govde, _ = _mcp_istek(port, payload, token=token, timeout=timeout)
+    try:
+        data = json.loads(govde)
+    except Exception:
+        satirlar = [x[5:].strip() for x in govde.splitlines() if x.startswith("data:")]
+        data = json.loads(satirlar[-1]) if satirlar else {}
     if data.get("error"):
         raise ValueError(str(data["error"])[:500])
     result = data.get("result") or {}
@@ -179,7 +213,21 @@ ARACLAR = {
  "takvim_yaklasan": ("bakim", "takvim_yaklasan", "Yaklasan takvim etkinlikleri (bagliysa)", S({"adet": INT}), False, False),
  "drive_ara": ("bakim", "drive_ara", "Google Drive dosya arama (bagliysa)", S({"sorgu": STR, "adet": INT}), False, False),
  "sablon_bul": ("bakim", "sablon_bul", "Ekranda kayitli buton sablonunu hizli yerel tanima ile bul (VLM oncesi)", S({"ekran_yolu": STR, "ad": STR}, ["ekran_yolu"]), False, False),
- "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3940, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
+ "pw_ac": ("tarayici", "browser_navigate", "Playwright MCP (tarayici-mcp 3942) ile genel http(s) adresi acar; erisilebilirlik agaci (snapshot) doner, tiklama icin ref/target buradan alinir. Odeme/magaza/banka sert engelli", S({"url": STR}, ["url"]), False, False),
+ "pw_ekran": ("tarayici", "browser_snapshot", "Playwright sayfasinin erisilebilirlik agaci: ogeler ve ref degerleri (tiklama/yazma hedefi)", S({}), False, False),
+ "pw_tikla": ("tarayici", "browser_click", "Playwright ile ogeye tiklar: element (insan aciklamasi) + target (pw_ekran ref'i veya secici)", S({"element": STR, "target": STR}, ["target"]), False, False),
+ "pw_yaz": ("tarayici", "browser_type", "Playwright ile alana yazar: element + target + text, submit=true Enter basar. Kart/IBAN/sifre alani engelli", S({"element": STR, "target": STR, "text": STR, "submit": BOOL}, ["target", "text"]), False, False),
+ "pw_tus": ("tarayici", "browser_press_key", "Playwright ile tus basar (Enter, Escape, ArrowDown vb.)", S({"key": STR}, ["key"]), False, False),
+ "pw_bekle": ("tarayici", "browser_wait_for", "Playwright: saniye bekle veya metin gorunene/kaybolana kadar bekle", S({"time": INT, "text": STR, "textGone": STR}), False, False),
+ "pw_geri": ("tarayici", "browser_navigate_back", "Playwright: onceki sayfaya don", S({}), False, False),
+ "pw_sekmeler": ("tarayici", "browser_tabs", "Playwright sekmeler: action list|new|close|select, index, url", S({"action": STR, "index": INT, "url": STR}, ["action"]), False, False),
+ "pw_konsol": ("tarayici", "browser_console_messages", "Playwright: sayfa konsol mesajlari (level error|warning|info|debug)", S({"level": STR}, ["level"]), False, False),
+ "pw_ag": ("tarayici", "browser_network_requests", "Playwright: ag istekleri (static=false statik dosyalari gizler)", S({"static": BOOL, "filter": STR}, ["static"]), False, False),
+ "pw_kapat": ("tarayici", "browser_close", "Playwright tarayicisini kapatir", S({}), False, False),
+ "dt_ac": ("devtools", "navigate", "Chrome DevTools MCP slim (devtools-mcp 3943) ile adres acar (hata ayiklama oturumu). Odeme/magaza/banka sert engelli", S({"url": STR}, ["url"]), False, False),
+ "dt_js": ("devtools", "evaluate", "Chrome DevTools slim: acik sayfada JavaScript calistirir (konsol/hata ayiklama). Onayli modda onay ister", S({"script": STR}, ["script"]), True, False),
+ "dt_goruntu": ("devtools", "screenshot", "Chrome DevTools slim: ekran goruntusu alir (filePath verilirse dosyaya yazar)", S({"filePath": STR}), False, False),
+ "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3943, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
  "katalog_kur": ("ic", "katalog_kur", "skill/plugin/tools/web katalogundaki bir ogeyi proje klasorune (/media/s/PROJELER/<hedef>) guvenle kurar/kopyalar (tur: skill|plugin|tools|web)", S({"tur": STR, "ad": STR, "hedef": STR, "uzerine_yaz": BOOL}, ["tur", "ad", "hedef"]), True, False),
  "web_sayfa_oku": ("ic", "web_sayfa_oku", "Genel internetteki bir http(s) sayfasini headless tarayiciyla (JS renderli) okur; baslik, temiz metin ve ana baglantilari dondurur (ic ag/yerel adresler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),
  "tarayici_ac": ("ic", "tarayici_ac", "Kalici etkileşimli tarayıcı oturumunda genel http(s) adresi açar; başlık, temiz metin ve numaralı tıklanabilir öğeleri döner (SSRF ve finansal/ücretli siteler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),
@@ -275,6 +323,14 @@ VOLTRAN ENVANTERI (kendini anlatirken buna dayan, abartma, uydurma):
      telefon_yazi, telefon_uygulama dogal insan temposuyla calisir. Odeme/magaza/
      banka/satin alma islemleri sert engellidir. scrcpy penceresine tiklamak yerine
      telefon icin bu araclari kullan.
+  12. tarayici-mcp (3942): Playwright MCP (Microsoft, resmi) ayri modul,
+     headless Chrome, izole profil. Araclar pw_ac, pw_ekran (snapshot/ref),
+     pw_tikla, pw_yaz, pw_tus, pw_bekle, pw_geri, pw_sekmeler, pw_konsol,
+     pw_ag, pw_kapat. Web testi/otomasyonu ve ref tabanli tiklamada bunu
+     kullan; ic tarayici_* araclari da duruyor (finansal engel ikisinde de var).
+  13. devtools-mcp (3943): Chrome DevTools MCP (Google, resmi) SLIM modu,
+     yalniz 3 arac: dt_ac, dt_js (JS calistirma, onayli), dt_goruntu.
+     Hata ayiklama/konsol islerinde kullan.
 - Ortak Hafiza: orijinal 8795'e baglisin (arama + onaysiz yazma, dersler).
   Voltran kopyasi 3925 kapali; iki hafizaya birden yazilmaz.
 - SUREKLI RAG KURALI: Her tur basinda Ortak Hafiza (8795) kullanici mesajina
@@ -1021,6 +1077,19 @@ def arac_calistir(oturum, cagri, adimlar=None):
         args.setdefault("yol", ".")
         if GIZLI_KOMUT_RE.search(str(args.get("komut") or "")):
             raise ValueError("gizli dosya komutu engellendi")
+    if ad in ("pw_ac", "dt_ac"):
+        yasak, sebep = _etkilesim.finansal_url_yasak_mi(args.get("url"))
+        if yasak:
+            raise ValueError(sebep)
+    if ad in ("pw_tikla", "pw_yaz"):
+        yasak, sebep = _etkilesim.finansal_metin_yasak_mi(
+            str(args.get("element") or "") + " " + str(args.get("target") or ""))
+        if yasak:
+            raise ValueError(sebep)
+    if ad == "pw_yaz":
+        yasak, sebep = _etkilesim.finansal_girdi_yasak_mi(args.get("text") or "")
+        if yasak:
+            raise ValueError(sebep)
     modul, gercek, _, _, _, _ = ARACLAR[ad]
     if ad == "kod_calistir":
         # Komut sonrasi yeni bulgulari ayirmak icin once durumu al

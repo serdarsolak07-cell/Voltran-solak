@@ -107,3 +107,12 @@ EK (25 Aralik 2026, Muse - Oyuncu modu)
   rotasi gemini/nvidia/openrouter/yerel). Test: panel/test_oyuncu.py gecti,
   panel/model/beyin yeniden baslatildi, canlida dogrulandi.
 - Kalan: gercek sablon kaydi + otonom oyun canli telefon testi, Google OAuth.
+
+EK (25 Aralik 2026, Muse - tarayici modulleri)
+======================================================================
+- Playwright MCP tarayici-mcp (3942, @playwright/mcp 0.0.88) ve Chrome
+  DevTools MCP slim devtools-mcp (3943, 1.17.0, 3 arac) ayri modul olarak
+  baglandi. Beyin araclari pw_* (11) + dt_* (3), toplam arac 68, modul
+  14/14 acik, panel 15/15. Finansal engel pw/dt icin de gecerli.
+- Profiller izole (giris saklanmaz); girisli site gerekirse ayri karar.
+- Kalan: gercek sablon kaydi + otonom oyun canli telefon testi, Google OAuth.

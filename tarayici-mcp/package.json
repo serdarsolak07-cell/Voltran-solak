@@ -1,0 +1,17 @@
+{
+  "name": "tarayici-mcp",
+  "version": "1.0.0",
+  "description": "Voltran Playwright MCP tarayici modulu (3942)",
+  "scripts": {
+    "start": "bash baslat.sh",
+    "test": "python3 test_modul.py"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "@playwright/mcp": "^0.0.88"
+  },
+  "private": true
+}
