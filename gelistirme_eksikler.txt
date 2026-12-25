@@ -126,3 +126,16 @@ EK (25 Aralik 2026, Muse - OpenCV kurulumu)
 - Hiz (1080x2400 ekran, 200x120 sablon): NumPy ~545 ms -> OpenCV ~51 ms
   (yaklasik 10 kat). Testler + canli bakim sablon_bul (motor=opencv) gecti.
 - Kalan: gercek sablon kaydi + otonom oyun canli telefon testi, Google OAuth.
+
+EK (25 Aralik 2026, Muse - Telefon baglantisi ayari)
+======================================================================
+- Panel Ayarlar icine Telefon Baglantisi sekmesi eklendi: Wi-Fi
+  (IP/port kaydet, baglan/kes, port bos ise mDNS ile otomatik bul) +
+  Kablo/USB kontrolu ayni bolumde, durum gosterimi.
+  Uclar: GET /api/telefon-durum, POST /api/telefon-baglan, /api/telefon-kes.
+  Test: panel/test_telefon.py gecti, panel yeniden baslatildi.
+- Canli deneme: 192.168.1.149 otomatik port (mDNS bos) ve 6969 ile
+  baglanilamadi (No route to host, adb devices bos). Guncel IP:port
+  telefondaki Kablosuz hata ayiklama ekranindan alinmali veya kablo.
+- Kalan: telefon baglantisi + gercek sablon kaydi + otonom oyun canli
+  testi, Google OAuth.

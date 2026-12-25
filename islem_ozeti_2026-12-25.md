@@ -178,3 +178,34 @@ Klasör: /media/s/PROJELER/Voltran
   düzeltildi. Yedekler _yedekler/*20261225-opencv*.
 - Kalan eksikler: gerçek buton şablon kaydı + otonom oyun canlı telefon
   testi (telefon şarjda), Google OAuth (acelesi yok).
+
+## Ek: Telefon Bağlantısı Ayarı — Wi-Fi + Kablo (25 Aralık 2026, Muse)
+
+- Panel Ayarlar içine **Telefon Bağlantısı** sekmesi eklendi (+ menüsünde
+  kısayolu da var). Aynı bölümde iki yol birlikte:
+  - **📶 Wi-Fi (kablosuz ADB):** IP + bağlantı portu kaydet, Bağlan /
+    Bağlantıyı kes, durum gösterimi. Port boş bırakılırsa `adb mdns
+    services` ile otomatik port aranır. Eşleştirme kodu saklanmaz.
+  - **🔌 Kablo (USB):** kablolu cihazı kontrol et düğmesi + adımlar.
+  - Tercih edilen bağlantı tipi ve otomatik bağlanma tercihi ayarlarda
+    saklanır (`telefon_baglanti_tipi/ip/port/otomatik_baglan`,
+    varsayılan IP 192.168.1.149, port 0=otomatik).
+- Yeni uç noktalar: `GET /api/telefon-durum`,
+  `POST /api/telefon-baglan`, `POST /api/telefon-kes`. Cihazlar
+  wifi/kablo/emülatör diye ayrılır, mobil modül (3940) durumu da döner.
+- Test: `panel/test_telefon.py` geçti (sekme, IP/port alanı, wifi+kablo
+  düğmeleri, ayar kaydı, kablolu kontrol, geçersiz IP/portsuz reddi);
+  google + oyuncu testleri de geçti. Panel yeniden başlatıldı, 15 modül.
+- Canlı deneme (25 Ara ~03:10): Serdar'ın söylediği 192.168.1.149
+  adresine otomatik port (mDNS boş) ve 6969 portuyla bağlanmayı denedik;
+  ikisi de olmadı: `No route to host`, `adb devices` ve mDNS boş,
+  telefon_bagli=false. Yani telefonda Kablosuz hata ayıklama ekranındaki
+  güncel IP:port değeri gerekli (IP/port değişmiş olabilir) veya kablo.
+  Ekran görüntüsü bu yüzden alınamadı; dokunma yapılmadı.
+- Sorun/çözüm: panel yeniden başlatıcısı, komut satırında
+  `panel/panel.py` geçen kabuğu da öldürüyor (exit 143); panel klasöründen
+  `python3 yeniden_baslat.py` çalıştırılmalı. PYTHONHOME sızıntısı yine
+  unset edildi.
+- Kalan eksikler: güncel IP:port ile Wi-Fi bağlantısı veya kablo,
+  gerçek buton şablon kaydı + otonom oyun canlı telefon testi,
+  Google OAuth (acelesi yok).

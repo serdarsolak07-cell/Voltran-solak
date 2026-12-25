@@ -111,6 +111,8 @@ DEFAULTS = {
     "gecmis_sakla": True, "enter_gonder": True, "gecmis_mesaj_sayisi": 20,
     "aktif_bot": "voltran",
     "google_gmail": True, "google_takvim": True, "google_drive": True,
+    "telefon_baglanti_tipi": "wifi", "telefon_ip": "192.168.1.149",
+    "telefon_port": 0, "telefon_otomatik_baglan": True,
 }
 # Masaüstündeki hazır sistemler: id, ad, port(0=yok), url, başlatma komutu(whitelist)
 SYSTEMS = [
@@ -197,11 +199,17 @@ def validate_ayarlar(d):
         elif k == "tts_hiz": a[k] = max(0.5, min(2.0, float(v)))
         elif k == "tts_perde": a[k] = max(0.0, min(2.0, float(v)))
         elif k == "gecmis_mesaj_sayisi": a[k] = max(0, min(50, int(v)))
+        elif k == "telefon_baglanti_tipi" and v in ("wifi", "kablo"): a[k] = v
+        elif k == "telefon_ip":
+            _ip = str(v).strip()[:45]
+            if _ip == "" or re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}", _ip): a[k] = _ip
+        elif k == "telefon_port": a[k] = max(0, min(65535, int(v)))
         elif k == "aktif_bot": a[k] = str(v)[:40]
         elif k in ("dar_sidebar", "modul_aciklama", "yedek_zinciri",
                    "ses_otomatik_gonder", "tts_otomatik_oku",
                    "gecmis_sakla", "enter_gonder",
-                   "google_gmail", "google_takvim", "google_drive"): a[k] = bool(v)
+                   "google_gmail", "google_takvim", "google_drive",
+                   "telefon_otomatik_baglan"): a[k] = bool(v)
     return a
 
 def google_durum():
@@ -223,6 +231,105 @@ def google_durum():
             "kapsamlar": ["gmail.readonly", "calendar.readonly", "drive.readonly"],
             "not": ("Google bağlı (salt-okunur)." if bagli else
                     "Google bağlı değil. Bağlantı isteğe bağlı; hazır olduğunda aşağıdaki adımlarla OAuth belirteci data/google-token.json içine konur. Belirteç panele gösterilmez, gönderim yapılmaz.")}
+
+def _adb(*args, timeout=15):
+    try:
+        r = subprocess.run(["adb", *args], env=clean_env(), capture_output=True,
+                           text=True, timeout=timeout)
+        return ((r.stdout or "") + (r.stderr or "")).strip()
+    except Exception as e:
+        return f"adb hatasi: {type(e).__name__}: {e}"
+
+def telefon_durum():
+    """Telefon baglanti durumu: Wi-Fi (IP:port) + kablolu (USB) cihazlar."""
+    a = load_ayarlar()
+    cihazlar = []
+    for satir in _adb("devices", "-l", timeout=10).splitlines()[1:]:
+        parca = satir.split()
+        if len(parca) < 2:
+            continue
+        seri, durum = parca[0], parca[1]
+        tip = "wifi" if re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}:\d+", seri) else \
+            ("emulator" if seri.startswith("emulator-") else "kablo")
+        cihazlar.append({"seri": seri, "durum": durum, "tip": tip,
+                         "detay": " ".join(parca[2:])})
+    bagli_cihazlar = [c for c in cihazlar if c["durum"] == "device"]
+    mobil = {}
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:3940/health", timeout=4) as r:
+            mobil = json.loads(r.read().decode())
+    except Exception:
+        mobil = {}
+    return {"bagli": bool(bagli_cihazlar),
+            "wifi_bagli": any(c["tip"] == "wifi" for c in bagli_cihazlar),
+            "kablo_bagli": any(c["tip"] == "kablo" for c in bagli_cihazlar),
+            "cihazlar": cihazlar,
+            "kayitli": {"tip": a.get("telefon_baglanti_tipi", "wifi"),
+                        "ip": a.get("telefon_ip", ""),
+                        "port": a.get("telefon_port", 0),
+                        "otomatik": bool(a.get("telefon_otomatik_baglan", True))},
+            "mobil_modul": {"acik": bool(mobil),
+                            "telefon_bagli": bool(mobil.get("telefon_bagli"))},
+            "not": ("Telefon bagli." if bagli_cihazlar else
+                    "Telefon bagli degil. Wi-Fi: telefonda Kablosuz hata ayiklama acik olmali, "
+                    "ekrandaki IP ve baglanti portu buraya yazilmali (port her acilista degisebilir). "
+                    "Kablo: USB ile bagla, USB hata ayiklama acik olsun.")}
+
+def telefon_baglan(body):
+    body = body if isinstance(body, dict) else {}
+    a = load_ayarlar()
+    tip = body.get("tip") or a.get("telefon_baglanti_tipi", "wifi")
+    if tip not in ("wifi", "kablo"):
+        raise ValueError("tip: wifi | kablo")
+    ip = str(body.get("ip", a.get("telefon_ip", ""))).strip()
+    try:
+        port = int(body.get("port", a.get("telefon_port", 0)) or 0)
+    except (TypeError, ValueError):
+        raise ValueError("port sayi olmali")
+    if tip == "wifi":
+        if not re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}", ip):
+            raise ValueError("gecerli telefon IP adresi gerekli (orn. 192.168.1.149)")
+        if not (1 <= port <= 65535):
+            # port bos/bilinmiyorsa mDNS ile otomatik bulmayi dene
+            m = re.search(re.escape(ip) + r":(\d+)", _adb("mdns", "services", timeout=10))
+            if m:
+                port = int(m.group(1))
+            else:
+                raise ValueError("baglanti portu bulunamadi: telefonda Kablosuz hata ayiklama acik mi, "
+                                 "ekrandaki IP:port degerinin port kismini yaz (orn. 41235)")
+    save_ayarlar(validate_ayarlar({"telefon_baglanti_tipi": tip,
+                                   "telefon_ip": ip, "telefon_port": port}))
+    if tip == "kablo":
+        d = telefon_durum()
+        return {"ok": d["kablo_bagli"], "tip": tip, "durum": d,
+                "mesaj": ("Kablolu telefon bagli." if d["kablo_bagli"] else
+                          "Kablolu cihaz gorunmuyor: USB kablosunu tak, telefonda USB hata ayiklamayi ac, "
+                          "izin penceresi cikarsa onayla, sonra Durumu yenile.")}
+    cikti = _adb("connect", f"{ip}:{port}", timeout=20)
+    d = telefon_durum()
+    hedef = f"{ip}:{port}"
+    ok = any(c["seri"] == hedef and c["durum"] == "device" for c in d["cihazlar"])
+    return {"ok": ok, "tip": tip, "hedef": hedef, "adb_cikti": cikti[-400:],
+            "durum": d,
+            "mesaj": (f"Wi-Fi ile baglandi: {hedef}" if ok else
+                      f"Baglanilamadi ({hedef}): {cikti[-200:]} Port degismis olabilir; "
+                      "telefondaki Kablosuz hata ayiklama ekranindan guncel IP:port degerini kontrol et. "
+                      "Ilk seferde eslestirme kodu gerekebilir.")}
+
+def telefon_kes(body):
+    body = body if isinstance(body, dict) else {}
+    a = load_ayarlar()
+    ip = str(body.get("ip", a.get("telefon_ip", ""))).strip()
+    try:
+        port = int(body.get("port", a.get("telefon_port", 0)) or 0)
+    except (TypeError, ValueError):
+        port = 0
+    if ip and port:
+        cikti = _adb("disconnect", f"{ip}:{port}", timeout=10)
+    else:
+        cikti = _adb("disconnect", timeout=10)
+    return {"ok": True, "adb_cikti": cikti[-400:], "durum": telefon_durum(),
+            "mesaj": "Wi-Fi baglantisi kesildi (kablolu baglantiya dokunulmaz)."}
 
 def port_open(p):
     try:
@@ -893,6 +1000,7 @@ body.side-closed aside{display:none}
 <button type="button" class="chip" onclick="openSettings('model')">🤖 Model ayarları</button>
 <button type="button" class="chip" onclick="openSettings('ses')">🎤 Ses ayarları</button>
 <button type="button" class="chip" onclick="openSettings('google')">🔗 Google Bağlantısı</button>
+<button type="button" class="chip" onclick="openSettings('telefon')">📱 Telefon Bağlantısı</button>
 <button type="button" class="chip" onclick="openSettings('genel')">⚙ Ayarlar</button>
 </div>
 <div class="plussec">Çalışma modu</div><div class="plusrow"><button type="button" class="chip" id="mod-onayli" onclick="setMod('onayli')">🛡️ Onaylı mod</button><button type="button" class="chip" id="mod-otomatik" onclick="setMod('otomatik')">🤖 Her şeyi kendisi yapsın</button></div><div class="plussec">Görev</div>
@@ -934,6 +1042,7 @@ body.side-closed aside{display:none}
 <button class="tab" data-p="sistemler">Hazır Sistemler</button>
 <button class="tab" data-p="ses">Ses / Mikrofon</button>
 <button class="tab" data-p="google" onclick="loadGoogle()">Google Bağlantısı</button>
+<button class="tab" data-p="telefon" onclick="loadTelefon()">Telefon Bağlantısı</button>
 <button class="tab" data-p="sohbet">Sohbet</button><button class="tab" data-p="saglik" onclick="loadSaglik()">Sağlık &amp; Etkinlik</button></div>
 
 <div class="pane on" id="p-genel">
@@ -1026,6 +1135,30 @@ body.side-closed aside{display:none}
 <li>Buraya dönüp <b>Durumu yenile</b> düğmesine bas; hizmetler yeşil görünmelidir.</li>
 </ol>
 <p class="mut">Bağlantıyı kaldırmak istersen belirteç dosyasını sil ve <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener" style="color:var(--acc)">Google hesap izinlerinden</a> erişimi kaldır.</p>
+</div>
+
+<div class="pane" id="p-telefon">
+<p class="mut">Telefonu Voltran'a iki yoldan bağla: <b>Wi-Fi (kablosuz ADB)</b> veya <b>USB kablosu</b>. İkisi de aynı mobil modülü (3940) kullanır; oyun/oyuncu modu bağlı telefonu görür.</p>
+<div id="telefon-durum" style="margin:10px 0">durum bakılıyor…</div>
+<button class="btn ghost sm" onclick="loadTelefon()">Durumu yenile</button>
+<div class="sec" style="padding-left:0">Bağlantı tipi</div>
+<div class="row"><label>Tercih edilen bağlantı<small>Wi-Fi = kablosuz ADB · Kablo = USB</small></label>
+<select id="s-telefon_baglanti_tipi"><option value="wifi">📶 Wi-Fi</option><option value="kablo">🔌 Kablo (USB)</option></select></div>
+<div class="row"><label>Açılışta kayıtlı Wi-Fi adresine otomatik bağlanmayı dene</label><input type="checkbox" id="s-telefon_otomatik_baglan"></div>
+<div class="sec" style="padding-left:0">📶 Wi-Fi ile bağlan</div>
+<div class="row"><label>Telefon IP adresi<small>Telefonda: Ayarlar → Geliştirici seçenekleri → Kablosuz hata ayıklama ekranındaki IP</small></label>
+<input type="text" id="s-telefon_ip" placeholder="192.168.1.149" style="width:170px"></div>
+<div class="row"><label>Bağlantı portu<small>IP adresinin yanındaki port (örn. 192.168.1.149:41235 ise 41235). Port her açılışta değişebilir; boş bırakırsan mDNS ile otomatik aranır.</small></label>
+<input type="number" id="s-telefon_port" min="0" max="65535" placeholder="boş = otomatik bul" style="width:130px"></div>
+<div class="row"><label>Wi-Fi bağlantısı</label>
+<span><button class="btn ghost sm" onclick="telefonBaglan('wifi')">Bağlan</button>
+<button class="btn ghost sm" onclick="telefonKes()">Bağlantıyı kes</button></span></div>
+<p class="mut">İlk seferde telefonda "Eşleştirme koduyla eşleştir" gerekebilir; eşleştirme portu/kodu bağlantı portundan farklıdır ve burada saklanmaz. Eşleştirme bir kez yapılır, sonra yukarıdaki IP:port ile bağlanılır.</p>
+<div class="sec" style="padding-left:0">🔌 Kablo (USB) ile bağlan</div>
+<p class="mut">1) Telefonu USB kablosuyla bilgisayara tak. 2) Telefonda USB hata ayıklama açık olsun. 3) İzin penceresi çıkarsa onayla. 4) Aşağıdan durumu kontrol et.</p>
+<div class="row"><label>Kablolu bağlantı</label>
+<button class="btn ghost sm" onclick="telefonBaglan('kablo')">Kablolu cihazı kontrol et</button></div>
+<p class="mut">IP/port ve tercihler üstteki <b>Kaydet</b> düğmesiyle de saklanır; <b>Bağlan</b> düğmesi kaydeder ve hemen dener.</p>
 </div>
 
 <div class="pane" id="p-sohbet">
@@ -1217,9 +1350,9 @@ function applySettings(){
 function fillSettings(){
  for(const k of ['tema','vurgu','yazi_boyutu','yenileme_sn','dil','saglayici','gorev','model_adi',
  'temperature','max_tokens','sistem_promptu','mikrofon','stt_dil','tts_motor','tts_hiz','tts_perde',
- 'gecmis_mesaj_sayisi']){const e=$('s-'+k);if(e)e.value=A[k]}
+ 'gecmis_mesaj_sayisi','telefon_baglanti_tipi','telefon_ip','telefon_port']){const e=$('s-'+k);if(e)e.value=A[k]}
  for(const k of ['dar_sidebar','modul_aciklama','yedek_zinciri','ses_otomatik_gonder',
- 'tts_otomatik_oku','gecmis_sakla','enter_gonder','google_gmail','google_takvim','google_drive']){const e=$('s-'+k);if(e)e.checked=!!A[k]}
+ 'tts_otomatik_oku','gecmis_sakla','enter_gonder','google_gmail','google_takvim','google_drive','telefon_otomatik_baglan']){const e=$('s-'+k);if(e)e.checked=!!A[k]}
  updLabels();
 }
 function updLabels(){$('fsval').textContent=$('s-yazi_boyutu').value+'px';
@@ -1228,14 +1361,14 @@ function updLabels(){$('fsval').textContent=$('s-yazi_boyutu').value+'px';
 document.querySelectorAll('input[type=range]').forEach(e=>e.oninput=updLabels);
 async function saveSettings(){
  const d={};
- for(const k of ['tema','vurgu','dil','saglayici','gorev','model_adi','sistem_promptu','mikrofon','stt_dil','tts_motor'])d[k]=$('s-'+k).value;
- for(const k of ['yazi_boyutu','yenileme_sn','max_tokens','gecmis_mesaj_sayisi'])d[k]=parseInt($('s-'+k).value)||0;
+ for(const k of ['tema','vurgu','dil','saglayici','gorev','model_adi','sistem_promptu','mikrofon','stt_dil','tts_motor','telefon_baglanti_tipi','telefon_ip'])d[k]=$('s-'+k).value;
+ for(const k of ['yazi_boyutu','yenileme_sn','max_tokens','gecmis_mesaj_sayisi','telefon_port'])d[k]=parseInt($('s-'+k).value)||0;
  for(const k of ['temperature','tts_hiz','tts_perde'])d[k]=parseFloat($('s-'+k).value);
- for(const k of ['dar_sidebar','modul_aciklama','yedek_zinciri','ses_otomatik_gonder','tts_otomatik_oku','gecmis_sakla','enter_gonder','google_gmail','google_takvim','google_drive'])d[k]=$('s-'+k).checked;
+ for(const k of ['dar_sidebar','modul_aciklama','yedek_zinciri','ses_otomatik_gonder','tts_otomatik_oku','gecmis_sakla','enter_gonder','google_gmail','google_takvim','google_drive','telefon_otomatik_baglan'])d[k]=$('s-'+k).checked;
  const r=await jpost('/api/ayarlar',d);
  if(r.ok){A=r.ayarlar;applySettings();loadMods();toast('Ayarlar kaydedildi ✓')}else toast('Hata: '+(r.error||''));
 }
-function openSettings(tab){$('plusmenu').classList.remove('open');$('modal').classList.add('open');fillSettings();loadProviders();loadMcp();loadSystems();sesDurum();loadGoogle();
+function openSettings(tab){$('plusmenu').classList.remove('open');$('modal').classList.add('open');fillSettings();loadProviders();loadMcp();loadSystems();sesDurum();loadGoogle();loadTelefon();
  if(tab){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.p===tab));
   document.querySelectorAll('.pane').forEach(x=>x.classList.remove('on'));$('p-'+tab).classList.add('on')}}
 function closeSettings(){$('modal').classList.remove('open')}
@@ -1249,6 +1382,20 @@ async function loadGoogle(){const e=$('google-durum');if(!e)return;try{const g=a
  const satir=(ad,x)=>'<div>'+(x.bagli?'🟢':'⚪')+' <b>'+ad+'</b> — '+(x.bagli?'bağlı':'bağlı değil')+(x.etkin?'':' · kapalı (tercih)')+'</div>';
  e.innerHTML=satir('Gmail',g.gmail)+satir('Google Takvim',g.takvim)+satir('Google Drive',g.drive)+'<div class="mut" style="margin-top:6px">'+esc(g.not)+'</div>';
 }catch(err){e.textContent='Google durumu alınamadı: '+err}}
+async function loadTelefon(){const e=$('telefon-durum');if(!e)return;try{const d=await jget('/api/telefon-durum');
+ const satir=c=>'<div>'+(c.durum==='device'?'🟢':'🟡')+' <b>'+esc(c.seri)+'</b> — '+(c.tip==='wifi'?'Wi-Fi':c.tip==='kablo'?'Kablo (USB)':'Emülatör')+' · '+esc(c.durum)+'</div>';
+ e.innerHTML=(d.bagli?'🟢 <b>Telefon bağlı</b>':'⚪ <b>Telefon bağlı değil</b>')
+  +' · Wi-Fi: '+(d.wifi_bagli?'bağlı':'—')+' · Kablo: '+(d.kablo_bagli?'bağlı':'—')
+  +' · Mobil modül: '+(d.mobil_modul.acik?'açık':'kapalı')
+  +(d.cihazlar.length?'<div style="margin-top:6px">'+d.cihazlar.map(satir).join('')+'</div>':'')
+  +'<div class="mut" style="margin-top:6px">Kayıtlı: '+esc(d.kayitli.tip)+' '+esc(d.kayitli.ip||'-')+':'+(d.kayitli.port||'-')+' · '+esc(d.not)+'</div>';
+}catch(err){e.textContent='Telefon durumu alınamadı: '+err}}
+async function telefonBaglan(tip){const e=$('telefon-durum');e.textContent='bağlanılıyor…';
+ try{const r=await jpost('/api/telefon-baglan',{tip:tip,ip:$('s-telefon_ip').value,port:parseInt($('s-telefon_port').value)||0});
+  toast(r.mesaj||r.error||'');await loadTelefon();if(r.mesaj)e.innerHTML+='<div class="mut" style="margin-top:6px">'+esc(r.mesaj)+'</div>';
+ }catch(err){e.textContent='Bağlantı hatası: '+err}}
+async function telefonKes(){try{const r=await jpost('/api/telefon-kes',{ip:$('s-telefon_ip').value,port:parseInt($('s-telefon_port').value)||0});
+ toast(r.mesaj||'');loadTelefon()}catch(err){toast('Hata: '+err)}}
 async function loadSaglik(){try{const s=await jget('/api/saglik');const e=await jget('/api/etkinlik');
 $('saglik-ozet').innerHTML='<b>'+s.acik_sayisi+'/'+s.toplam+' modül açık</b> · GPU: '+(s.gpu||'-')+'<br>Görevler: '+JSON.stringify(s.gorev_durumlari||{})+'<br>Son yedek: '+(s.son_yedek||'-')+'<br>'+s.moduller.map(m=>(m.acik?'🟢':'🔴')+' '+m.id+' :'+m.port).join(' · ');
 $('etkinlik-liste').innerHTML='<h4>Canlı Etkinlik Akışı</h4>'+(e.etkinlikler||[]).slice(0,50).map(x=>'<div class="mut">'+new Date(x.zaman*1000).toLocaleTimeString()+' · '+x.kaynak+' · '+x.olay+' · '+(x.detay||'')+'</div>').join('');
@@ -1742,6 +1889,8 @@ class H(BaseHTTPRequestHandler):
             self._send(200, load_ayarlar())
         elif p == "/api/google-durum":
             self._send(200, google_durum())
+        elif p == "/api/telefon-durum":
+            self._send(200, telefon_durum())
         elif p == "/api/sistemler":
             self._send(200, {"sistemler": systems_status()})
         elif p == "/api/dosya-liste":
@@ -1844,6 +1993,10 @@ class H(BaseHTTPRequestHandler):
             elif p == "/api/ayarlar":
                 a = validate_ayarlar(body); save_ayarlar(a)
                 self._send(200, {"ok": True, "ayarlar": a})
+            elif p == "/api/telefon-baglan":
+                self._send(200, telefon_baglan(body))
+            elif p == "/api/telefon-kes":
+                self._send(200, telefon_kes(body))
             elif p == "/api/sistem":
                 self._send(200, {"ok": True, **system_launch(str(body.get("id", "")))})
             elif p == "/api/modul":
