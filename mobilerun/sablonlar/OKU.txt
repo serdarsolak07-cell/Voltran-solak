@@ -1,0 +1,14 @@
+SABLON KAYDETME (Voltran)
+=========================
+Bu klasordeki her .png, otonom dongunun VLM'den once denedigi bir buton
+sablonudur. Dosya adi buton adidir (orn. onar.png, topla.png, devam.png).
+
+Telefon bagliyken ekran goruntusu al, butonun sol-ust kosesi (x,y) ve
+boyutu (genislik,yukseklik) ile kaydet:
+
+  python3 mobilerun/sablon_araci.py kaydet EKRAN.png onar 100 200 120 60
+  python3 mobilerun/sablon_araci.py listele
+  python3 mobilerun/sablon_araci.py test EKRAN.png onar
+
+Telefonsuz dogrulama: python3 mobilerun/sablon_araci.py ornek-test
+Esik varsayilan 0.85; skor dusukse butonu biraz daha genis kirp.

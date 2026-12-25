@@ -107,10 +107,15 @@ def mcp_call(modul, tool, args, timeout=120, with_structured=False):
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}/mcp",
         data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json",
+        headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
                  **({"Authorization": f"Bearer {token}"} if token else {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = json.loads(r.read().decode("utf-8", "replace"))
+        govde = r.read().decode("utf-8", "replace")
+        try:
+            data = json.loads(govde)
+        except Exception:
+            satirlar = [x[5:].strip() for x in govde.splitlines() if x.startswith("data:")]
+            data = json.loads(satirlar[-1]) if satirlar else {}
     if data.get("error"):
         raise ValueError(str(data["error"])[:500])
     result = data.get("result") or {}

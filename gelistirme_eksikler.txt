@@ -82,3 +82,14 @@ DURUM (25 Aralik 2026 gece, Muse)
 5. Rutinler: ortak/rutinler.py + bakim-mcp zamanlayici, vade etkinlik akisina duser.
 6. Bakim: bakim-mcp 3941 + panelde Saglik & Etkinlik sekmesi (modul/GPU/yedek/gorev/log).
 7. Etkinlik akisi: ortak/etkinlik.py JSONL, panel sekmesinde canli liste, otonom dokunuslar yaziliyor.
+
+EK (25 Aralik 2026 gece, Muse - ikinci tur)
+======================================================================
+- Sablon kaydetme hazirligi: mobilerun/sablon_araci.py (listele/kaydet/test/
+  ornek-test) + mobilerun/sablonlar/OKU.txt + test_sablon_araci.py.
+  Gercek buton sablonlari telefon bagliyken kaydedilecek (klasor henuz bos).
+- sablon_bul artik ekran goruntusunun kendisini sablon saymiyor.
+- beyin mcp_call: Accept basligi + SSE govde cozumu eklendi; skill_ara
+  406/401 hatasi duzeldi, canli dogrulandi. Beyin yeniden baslatildi.
+- Kalan: Google OAuth (kullanici), gercek sablon kaydi + otonom oyun
+  canli telefon testi.

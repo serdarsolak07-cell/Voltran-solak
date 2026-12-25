@@ -38,6 +38,8 @@ def sablon_bul(ekran_yolu, ad=None, esik=0.85, dizin=None):
     dizin = Path(dizin) if dizin else SABLON_DIZIN
     if not dizin.exists(): return None
     dosyalar = [dizin / f"{ad}.png"] if ad else sorted(dizin.glob("*.png"))
+    try: dosyalar = [d for d in dosyalar if d.resolve() != Path(ekran_yolu).resolve()]
+    except Exception: pass
     ekran = _gri(ekran_yolu); en_iyi = None; t0 = time.monotonic()
     for dosya in dosyalar:
         if not dosya.exists(): continue
