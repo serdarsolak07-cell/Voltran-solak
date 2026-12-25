@@ -1,0 +1,84 @@
+VOLTRAN SOLAK — GELİŞTİRME PLANI VE EKSİKLİKLER
+Tarih: 25 Aralık 2026
+Konum: /media/s/PROJELER/Voltran
+
+Bu belge, Voltran Solak sisteminin 2026 sonu itibarıyla hem genel amaçlı kişisel ajan hem de ekran/telefon otomasyonu tarafındaki temel eksikliklerini ve öncelikli geliştirme maddelerini özetler.
+
+======================================================================
+1. TEKRARLAYAN BUTONLAR İÇİN HIZLI GÖRSEL TANIMA (OPENCV / ŞABLON)
+======================================================================
+Sorun:
+- Her adımda ekran görüntüsü alıp yapay zekâ görsel modeline sormak adım başına 4–7 saniye sürüyor.
+- Aynı butonlar ("Onar", "Topla", "Devam Et", "X", onay işareti vb.) defalarca görsel modele soruluyor.
+
+Geliştirme:
+- Sık kullanılan buton ve simgeler için yerel OpenCV / şablon eşleştirme katmanı eklenmeli (~0,1 sn).
+- Görsel yapay zekâ (VLM) yalnızca şablonun tanımadığı yeni veya karmaşık ekranlarda devreye girmeli (OpenCV + hibrit VLM).
+
+======================================================================
+2. UZUN ÇOK ADIMLI DÖNGÜLERDE KARARLILIK VE HATA TOPARLAMA
+======================================================================
+Sorun:
+- 10–30 adımlık uzun otonom işlerde (genel iş akışları veya oyun döngüleri) model ara sıra araç çağırmak yerine düz metin yazabiliyor, aynı yere takılabiliyor veya görevi yarıda bırakabiliyor.
+
+Geliştirme:
+- Adım durumu izleyici (state tracker) ve ekran değişim kontrolü eklenmeli: aynı dokunuş/eylem 2 kez sonuç vermezse otomatik farklı strateji dene veya temiz dur.
+- Araç çağrısı zorlaması (tool-choice / şema doğrulama) ve uzun görevler için kontrol noktası (checkpoint) mekanizması kurulmalı.
+
+======================================================================
+3. EKRAN KOORDİNAT İSABETİ (IZGARA VE ÖLÇÜM İYİLEŞTİRMESİ)
+======================================================================
+Sorun:
+- Görsel modellerin döndürdüğü piksel koordinatları özellikle küçük butonlarda zaman zaman 50–150 piksel kayabiliyor.
+
+Geliştirme:
+- 200 px / 100 px koordinat ızgarası daha yüksek kontrastlı etiketlerle ve telefon/masaüstü çözünürlüğüne tam ölçekli üretilmeli.
+- Kritik dokunuşlarda çift aşamalı hedefleme (önce bölgeyi kırp, sonra kırpılan bölgede tam merkezi bul) veya yerel Qwen3-VL / erişilebilirlik ağacı hibrit doğrulaması kullanılmalı.
+
+======================================================================
+4. GÜNLÜK HESAP BAĞLAYICILARI (GMAIL, TAKVİM, DRIVE, MESAJLAŞMA)
+======================================================================
+Sorun:
+- Günlük kişisel işlerde (e-posta okuma/taslak, takvim etkinliği, Google Drive dosya arama, Telegram/WhatsApp bildirimi) doğrudan güvenli OAuth/API bağlayıcıları eksik; işlemler tarayıcı üzerinden dolaylı yapılmak zorunda kalıyor.
+
+Geliştirme:
+- Salt-okunur ve taslak odaklı (kullanıcı onaysız gönderim yapmayan) MCP bağlayıcıları eklenmeli: Gmail, Google Takvim, Google Drive ve istenirse Telegram.
+
+======================================================================
+5. ZAMANLI RUTİNLER VE PROAKTİF BİLDİRİM KATMANI
+======================================================================
+Sorun:
+- Sistem şu an ağırlıklı olarak kullanıcı yazdığında tepki veriyor; arka planda düzenli çalışan zamanlı görevler ve olay bazlı uyarılar zayıf.
+
+Geliştirme:
+- Basit bir zamanlayıcı / rutin modülü eklenmeli ("her sabah özet çıkar", "belirli mail gelince haber ver", "fiyat düşünce bildir").
+- Bildirimler telefon (Tailscale panel / Telegram / sesli uyarı) üzerinden kullanıcıya ulaşmalı.
+
+======================================================================
+6. MERKEZİ BAKIM, SERVİS GÖZETİMİ VE HATA TAKİP ARAYÜZÜ
+======================================================================
+Sorun:
+- 13'ten fazla MCP modülü ayrı süreçler halinde çalışıyor; hangi servisin ne zaman yeniden başladığı, neden hata verdiği veya güncel gözetmen listesinde olup olmadığı tek temiz ekrandan kolayca yönetilemiyor.
+
+Geliştirme:
+- Voltran paneline tek sayfalık "Sistem Sağlığı & Bakım" sekmesi eklenmeli: tüm modüllerin anlık durumu, tek tıkla yeniden başlatma, son hata logları, GPU/VRAM kullanımı ve otomatik günlük yedek durumu.
+
+======================================================================
+7. WEB PANELİNDE CANLI ARKA PLAN ETKİNLİK AKIŞI
+======================================================================
+Sorun:
+- Voltran web paneli (port 3950) şu an yalnızca kendi sohbet ekranından başlatılan konuşmaları gösteriyor; doğrudan arka plandaki Mobilerun telefon modülü (port 3940) veya diğer MCP servisleri üzerinden yapılan hamleler panelde görünmüyor.
+
+Geliştirme:
+- Panele canlı bir "Etkinlik Akışı" bölümü eklenmeli: arka planda yapılan telefon dokunuşları, alınan son ekran görüntüsü, zaman damgası ve aktif görev durumu anlık olarak web panelinden izlenebilmeli.
+
+======================================================================
+DURUM (25 Aralik 2026 gece, Muse)
+======================================================================
+1. Sablon tanima: ortak/sablon_tanima.py (OpenCV varsa o, yoksa numpy), otonom dongude VLM oncesi. Sablonlar mobilerun/sablonlar/ altina kaydedilir (henuz bos).
+2. Durum izleyici: ortak/durum_izleyici.py, checkpoint + strateji degistir/temiz dur, otonom donguye bagli.
+3. Koordinat: izgara zaten yuksek kontrastli; iki asamali bolge kirpma ortak/koordinat.py + model-mcp bolge_x/bolge_y.
+4. Baglayicilar: ortak/baglayicilar.py salt-okunur/taslak; Google OAuth belirteci yok, bagli degil (kullanici onayi/belirteci gerekli).
+5. Rutinler: ortak/rutinler.py + bakim-mcp zamanlayici, vade etkinlik akisina duser.
+6. Bakim: bakim-mcp 3941 + panelde Saglik & Etkinlik sekmesi (modul/GPU/yedek/gorev/log).
+7. Etkinlik akisi: ortak/etkinlik.py JSONL, panel sekmesinde canli liste, otonom dokunuslar yaziliyor.

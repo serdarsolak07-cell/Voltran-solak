@@ -37,6 +37,9 @@ MODUL PORTLARI (hepsi yalnizca bu bilgisayardan, 127.0.0.1)
 - web-mcp:          panel 3932 / MCP 3933
 - model-mcp:        panel 3934 / MCP 3935
 - beyin-mcp:        panel 3936 / MCP 3937
+- arama-mcp:        3938 (panel+MCP)
+- talimat-mcp:      3939 (panel+MCP, SpecKit talimat uretici)
+- mobilerun/mobil-mcp: 3940 (panel+MCP, Mobilerun telefon kontrolu)
 
 NOT
 ---
@@ -45,3 +48,4 @@ NOT
   coken modulleri kendiliginden yeniden baslatir (panelden bilerek
   durdurulanlara dokunmaz).
 - Bu dosyada token/sifre/anahtar yoktur.
+- bakim-mcp:        3941 (panel+MCP, saglik/etkinlik/rutin/baglayici)

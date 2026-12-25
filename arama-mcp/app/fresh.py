@@ -3,7 +3,8 @@ from __future__ import annotations
 """Taze veri kaynaklari (anahtar gerektirmez, ucretsiz):
 - hava  : Open-Meteo (geocoding + tahmin) -> hava durumu sorgulari
 - haber : Google News RSS + SearXNG haber kategorisi (time_range=day/week) -> haber sorgulari
-- fiyat : CoinGecko (kripto), Frankfurter/ECB (doviz), SearXNG taze web -> fiyat sorgulari
+- fiyat : Yahoo Finance canli (doviz, altin/gumus, BIST/hisse/endeks), CoinGecko (kripto),
+          Frankfurter/ECB (doviz), SearXNG taze web, Google News + SearXNG haber -> fiyat/piyasa sorgulari
 Dis istekler app.ssrf.safe_get ile yapilir (SSRF korumasi + yonlendirme kontrolu).
 Yalnizca yerel SearXNG (sabit, yapilandirilmis adres) dogrudan cagrilir.
 """
@@ -39,7 +40,9 @@ NEWS_RE = re.compile(
     r"\b(haber|haberleri|haberler|news|son dakika|gundem|gelisme|gelismeler|headlines|latest)\b"
 )
 PRICE_RE = re.compile(
-    r"\b(fiyat|fiyati|fiyatlari|price|kac tl|kac lira|kac dolar|kac euro|kur|kuru|doviz|borsa|bitcoin|btc|ethereum|eth|altin|gram altin|dolar|euro|sterlin|coin)\b"
+    r"\b(fiyat|fiyati|fiyatlari|price|kac tl|kac lira|kac dolar|kac euro|kur|kuru|doviz|borsa|bist|bist100|"
+    r"bitcoin|btc|ethereum|eth|altin|gram altin|ceyrek altin|ons|gumus|dolar|euro|sterlin|coin|"
+    r"hisse|hissesi|hisseleri|endeks|endeksi|nasdaq|s&p|sp500|xu100|piyasa|piyasalari|stock|stocks|share)\b"
 )
 
 
@@ -50,6 +53,10 @@ def classify(text: str) -> str | None:
     if NEWS_RE.search(t):
         return "haber"
     if PRICE_RE.search(t):
+        return "fiyat"
+    if market_kind(text) in {"stock", "metal", "forex"} and re.search(
+        r"\b(bugun|nasil|ne durumda|kac|today|hisse|hissesi)\b", t
+    ) or re.fullmatch(r"\s*[A-Z]{3,6}(\.IS)?\s*", text or ""):
         return "fiyat"
     return None
 
@@ -372,28 +379,361 @@ async def searx_fresh_web(text: str, limit: int = 6) -> list[dict[str, Any]]:
     return out
 
 
-async def price(text: str) -> list[dict[str, Any]]:
-    words = set(re.findall(r"\w+", fold(text)))
-    tasks = []
-    coins = list(dict.fromkeys(COINS[w] for w in words if w in COINS))
-    for c in coins[:2]:
-        tasks.append(crypto_price(c))
-    fiats = list(dict.fromkeys(FIAT[w] for w in words if w in FIAT))
-    wants_try = bool(words & {"tl", "lira", "try", "kur", "kuru", "doviz"})
-    bases = [f for f in fiats if f != "TRY"]
-    if not coins and bases and (wants_try or len(bases) >= 1) and (words & {"kur", "kuru", "doviz", "tl", "lira", "try", "kac"} or len(fiats) >= 2 or not coins):
-        tasks.append(fiat_rates(bases[:2]))
-    if not coins:
-        tasks.append(searx_fresh_web(text))
-    results = await asyncio.gather(*tasks, return_exceptions=True)
-    out: list[dict[str, Any]] = []
-    for r in results:
-        if isinstance(r, list):
-            out.extend(r)
-        elif isinstance(r, dict):
-            out.append(r)
+# ---------------------------------------------------------------- Yahoo Finance (canli/yari canli fiyat)
+# Anahtar gerektirmez: query1.finance.yahoo.com/v8/finance/chart/<sembol>. SSRF korumali safe_get ile.
+BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/124.0 Safari/537.36"
+)
+TROY_OUNCE_G = 31.1034768
+
+# sembol -> (Turkce ad, tur)
+YAHOO_SYMBOLS: dict[str, tuple[str, str]] = {
+    "GC=F": ("Altın vadeli (ons)", "metal"),
+    "SI=F": ("Gümüş vadeli (ons)", "metal"),
+    "USDTRY=X": ("Dolar/TL", "forex"),
+    "EURTRY=X": ("Euro/TL", "forex"),
+    "EURUSD=X": ("Euro/Dolar", "forex"),
+    "GBPTRY=X": ("Sterlin/TL", "forex"),
+    "GBPUSD=X": ("Sterlin/Dolar", "forex"),
+    "CHFTRY=X": ("İsviçre Frangı/TL", "forex"),
+    "JPYTRY=X": ("Japon Yeni/TL", "forex"),
+    "XU100.IS": ("BIST 100 endeksi", "index"),
+    "XU030.IS": ("BIST 30 endeksi", "index"),
+    "^GSPC": ("S&P 500 endeksi", "index"),
+    "^IXIC": ("Nasdaq Composite endeksi", "index"),
+    "^DJI": ("Dow Jones endeksi", "index"),
+    "^GDAXI": ("DAX endeksi", "index"),
+    "NVDA": ("NVIDIA hissesi", "stock"),
+    "AAPL": ("Apple hissesi", "stock"),
+    "TSLA": ("Tesla hissesi", "stock"),
+    "MSFT": ("Microsoft hissesi", "stock"),
+    "AMZN": ("Amazon hissesi", "stock"),
+    "GOOGL": ("Alphabet (Google) hissesi", "stock"),
+    "META": ("Meta hissesi", "stock"),
+    "THYAO.IS": ("Türk Hava Yolları hissesi", "stock"),
+    "ASELS.IS": ("Aselsan hissesi", "stock"),
+    "GARAN.IS": ("Garanti BBVA hissesi", "stock"),
+    "AKBNK.IS": ("Akbank hissesi", "stock"),
+    "ISCTR.IS": ("İş Bankası (C) hissesi", "stock"),
+    "YKBNK.IS": ("Yapı Kredi hissesi", "stock"),
+    "KCHOL.IS": ("Koç Holding hissesi", "stock"),
+    "EREGL.IS": ("Erdemir hissesi", "stock"),
+    "BIMAS.IS": ("BİM hissesi", "stock"),
+    "TUPRS.IS": ("Tüpraş hissesi", "stock"),
+    "SISE.IS": ("Şişecam hissesi", "stock"),
+    "SASA.IS": ("Sasa hissesi", "stock"),
+}
+_NAME_TO_TICKER = {
+    "nvidia": "NVDA", "apple": "AAPL", "tesla": "TSLA", "microsoft": "MSFT", "amazon": "AMZN",
+    "google": "GOOGL", "alphabet": "GOOGL", "meta": "META", "facebook": "META",
+    "thy": "THYAO.IS", "thyao": "THYAO.IS", "turk hava yollari": "THYAO.IS",
+    "aselsan": "ASELS.IS", "asels": "ASELS.IS", "garanti": "GARAN.IS", "garan": "GARAN.IS",
+    "akbank": "AKBNK.IS", "akbnk": "AKBNK.IS", "is bankasi": "ISCTR.IS", "isctr": "ISCTR.IS",
+    "yapi kredi": "YKBNK.IS", "ykbnk": "YKBNK.IS", "koc holding": "KCHOL.IS", "kchol": "KCHOL.IS",
+    "erdemir": "EREGL.IS", "eregl": "EREGL.IS", "bim": "BIMAS.IS", "bimas": "BIMAS.IS",
+    "tupras": "TUPRS.IS", "tuprs": "TUPRS.IS", "sisecam": "SISE.IS", "sise": "SISE.IS",
+    "sasa": "SASA.IS",
+}
+
+
+def market_symbols(text: str) -> dict[str, list[str]]:
+    """Sorgudan piyasa turunu ve Yahoo sembollerini cikarir.
+    Doner: {"forex": [...], "metal": [...], "stock": [...], "crypto": [...]}"""
+    t = fold(text)
+    words = set(re.findall(r"[\w&]+", t))
+    out: dict[str, list[str]] = {"forex": [], "metal": [], "stock": [], "crypto": []}
+    out["crypto"] = list(dict.fromkeys(COINS[w] for w in words if w in COINS))
+    # maden
+    if "altin" in t or re.search(r"\bgold\b|\bxau\b", t):
+        out["metal"].append("GC=F")
+    if "gumus" in t or re.search(r"\bsilver\b|\bxag\b", t):
+        out["metal"].append("SI=F")
+    # doviz
+    wants_try = bool(words & {"tl", "lira", "try", "turk"}) or "turk lirasi" in t
+    fx_ctx = bool(words & {"kur", "kuru", "kurlari", "doviz", "kac", "tl", "lira", "try", "fiyat", "fiyati"}) or wants_try
+    if not out["crypto"]:
+        if words & {"dolar", "usd", "dollar"}:
+            if words & {"euro", "eur"} and not wants_try:
+                out["forex"].append("EURUSD=X")
+            else:
+                out["forex"].append("USDTRY=X")
+        if words & {"euro", "eur"}:
+            if wants_try or "EURUSD=X" not in out["forex"]:
+                out["forex"].append("EURTRY=X")
+            if words & {"dolar", "usd", "dollar"} and "EURUSD=X" not in out["forex"]:
+                out["forex"].append("EURUSD=X")
+        if words & {"sterlin", "gbp", "pound"}:
+            out["forex"].append("GBPTRY=X" if (wants_try or not words & {"dolar", "usd"}) else "GBPUSD=X")
+        if words & {"frank", "chf", "isvicre frangi"}:
+            out["forex"].append("CHFTRY=X")
+        if words & {"yen", "jpy"}:
+            out["forex"].append("JPYTRY=X")
+        if not out["forex"] and (words & {"doviz", "kur", "kuru", "kurlari"}):
+            out["forex"] += ["USDTRY=X", "EURTRY=X"]
+    # hisse / endeks
+    if re.search(r"\bbist\s*-?\s*(100|30)?\b|\bxu100\b|borsa istanbul", t):
+        out["stock"].append("XU030.IS" if re.search(r"bist\s*-?\s*30\b", t) else "XU100.IS")
+    if re.search(r"s\s*&\s*p|sp\s*500|sp500", t):
+        out["stock"].append("^GSPC")
+    if "nasdaq" in words:
+        out["stock"].append("^IXIC")
+    if "dow" in words or "dow jones" in t:
+        out["stock"].append("^DJI")
+    if "dax" in words:
+        out["stock"].append("^GDAXI")
+    for name, sym in _NAME_TO_TICKER.items():
+        if re.search(rf"\b{re.escape(name)}\b", t) and sym not in out["stock"]:
+            out["stock"].append(sym)
+    for tok in re.findall(r"\b[A-Z]{3,6}(?:\.IS)?\b", text or ""):
+        cand = tok if tok in YAHOO_SYMBOLS else (tok + ".IS")
+        if cand in YAHOO_SYMBOLS and YAHOO_SYMBOLS[cand][1] in {"stock", "index"} and cand not in out["stock"]:
+            out["stock"].append(cand)
+    if not out["stock"] and re.search(r"\b(borsa|hisse|hisseler|hisseleri|endeks|piyasa|piyasalar|stocks?)\b", t):
+        out["stock"] += ["XU100.IS", "^GSPC"]
+    out["forex"] = list(dict.fromkeys(out["forex"]))[:3]
+    out["stock"] = out["stock"][:4]
     return out
 
+
+def market_kind(text: str) -> str | None:
+    """'forex' | 'metal' | 'stock' | 'crypto' | None (finans sorgusu degilse)."""
+    syms = market_symbols(text)
+    for k in ("metal", "forex", "stock", "crypto"):
+        if syms[k]:
+            return k
+    return None
+
+
+def parse_yahoo_chart(data: Any, symbol: str) -> dict[str, Any] | None:
+    """Yahoo chart yanitindan fiyat, onceki kapanis, degisim ve zamani cikarir."""
+    try:
+        res = ((data or {}).get("chart") or {}).get("result") or []
+        meta = res[0].get("meta") or {}
+    except (AttributeError, IndexError, TypeError):
+        return None
+    price_v = meta.get("regularMarketPrice")
+    if price_v is None:
+        return None
+    prev = meta.get("chartPreviousClose")
+    if prev is None:
+        prev = meta.get("previousClose")
+    change = None
+    try:
+        if prev:
+            change = (float(price_v) - float(prev)) / float(prev) * 100.0
+    except (TypeError, ValueError, ZeroDivisionError):
+        change = None
+    ts = meta.get("regularMarketTime")
+    when = datetime.fromtimestamp(int(ts), tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if ts else ""
+    return {
+        "symbol": meta.get("symbol") or symbol,
+        "name": meta.get("longName") or meta.get("shortName") or "",
+        "currency": meta.get("currency") or "",
+        "price": float(price_v),
+        "previous_close": float(prev) if prev is not None else None,
+        "change_pct": change,
+        "day_high": meta.get("regularMarketDayHigh"),
+        "day_low": meta.get("regularMarketDayLow"),
+        "time": when,
+        "instrument": meta.get("instrumentType") or "",
+    }
+
+
+def _signed(x: float | None) -> str:
+    if x is None:
+        return ""
+    return ("+" if x >= 0 else "-") + "%" + _fmt_num(abs(x), 2)
+
+
+async def yahoo_quote(symbol: str, usdtry: float | None = None) -> dict[str, Any]:
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + quote_plus(symbol)
+           + "?interval=1d&range=5d")
+    resp = await safe_get(url, timeout=TIMEOUT, headers={"User-Agent": BROWSER_UA, "Accept": "application/json"})
+    if resp.status_code != 200:
+        raise RuntimeError(f"Yahoo {symbol}: HTTP {resp.status_code}")
+    q = parse_yahoo_chart(resp.json(), symbol)
+    if not q:
+        raise RuntimeError(f"Yahoo {symbol}: veri yok")
+    label, kind = YAHOO_SYMBOLS.get(symbol, (q["name"] or symbol, "stock"))
+    cur = q["currency"]
+    digits = 4 if kind == "forex" else 2
+    parts = [f"Yahoo Finance canlı piyasa verisi. Son fiyat: {_fmt_num(q['price'], digits)} {cur}."]
+    if q["previous_close"] is not None:
+        parts.append(f"Önceki kapanış: {_fmt_num(q['previous_close'], digits)} {cur}.")
+    if q["change_pct"] is not None:
+        parts.append(f"Önceki kapanışa göre değişim: {_signed(q['change_pct'])}.")
+    if q["day_low"] is not None and q["day_high"] is not None:
+        parts.append(f"Gün içi aralık: {_fmt_num(q['day_low'], digits)} - {_fmt_num(q['day_high'], digits)} {cur}.")
+    if kind == "metal" and cur == "USD":
+        gram_usd = q["price"] / TROY_OUNCE_G
+        metal = "altın" if symbol == "GC=F" else "gümüş"
+        parts.append(
+            f"Bu fiyat 1 troy ons (31,1035 gram) {metal} içindir; hesaplanan 1 gram {metal} = "
+            f"{_fmt_num(gram_usd, 2)} USD (ons / 31,1035)."
+        )
+        if usdtry:
+            parts.append(
+                f"Hesaplanan gram {metal} TL karşılığı ≈ {_fmt_num(gram_usd * usdtry, 2)} TL "
+                f"(gram USD x Yahoo USD/TL {_fmt_num(usdtry, 4)}; kuyumcu alış/satış fiyatı farklı olabilir)."
+            )
+    if q["time"]:
+        parts.append(f"Veri zamanı: {q['time']}.")
+    if kind == "forex":
+        parts.append("Not: bu canlı piyasa kurudur; ECB referans kuru günde bir kez yayımlanır ve farklı olabilir.")
+    quote_url = f"https://finance.yahoo.com/quote/{quote_plus(symbol)}"
+    return {
+        "id": f"yahoo:{symbol}", "title": f"{label} ({symbol}) - Yahoo Finance canlı",
+        "url": quote_url, "summary": " ".join(parts),
+        "source": "yahoo", "source_label": "Yahoo", "kind": "price", "fresh": True,
+        "published": q["time"], "downloadable": False,
+        "market": {"symbol": symbol, "type": kind, "price": q["price"], "currency": cur,
+                   "change_pct": q["change_pct"]},
+    }
+
+
+def domain_of(item: dict[str, Any]) -> str:
+    """Sonucun bagimsiz kaynak kimligi (alan adi). Google News baglantilarinda yayinci adi kullanilir."""
+    from urllib.parse import urlparse
+
+    src = str(item.get("source") or "")
+    if src in {"yahoo", "fiyat", "openmeteo"}:
+        host = urlparse(str(item.get("url") or "")).hostname or src
+        return host.lower().removeprefix("www.")
+    url = str(item.get("url") or "")
+    host = (urlparse(url).hostname or "").lower().removeprefix("www.")
+    if host.endswith("news.google.com"):
+        m = re.search(r"Kaynak:\s*(.{2,60}?)\.\s", str(item.get("summary") or "") + " ")
+        if m:
+            return "gnews:" + fold(m.group(1)).strip()
+    if not host:
+        return src or "?"
+    parts = host.split(".")
+    if len(parts) >= 3 and parts[-2] in {"com", "org", "net", "gov", "edu"} and len(parts[-1]) == 2:
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:]) if len(parts) >= 2 else host
+
+
+def diversify_by_domain(items: list[dict[str, Any]], per_domain: int = 1,
+                        keep_first: int = 0) -> list[dict[str, Any]]:
+    """Ayni alan adindan gelen fazlaliklari sona atar; tek site ust sonuclari dolduramaz.
+    Sira korunur, hicbir sonuc silinmez."""
+    head = items[:keep_first]
+    rest = items[keep_first:]
+    counts: dict[str, int] = {}
+    for it in head:
+        d = domain_of(it)
+        counts[d] = counts.get(d, 0) + 1
+    first: list[dict[str, Any]] = []
+    later: list[dict[str, Any]] = []
+    for it in rest:
+        d = domain_of(it)
+        if counts.get(d, 0) < per_domain:
+            counts[d] = counts.get(d, 0) + 1
+            first.append(it)
+        else:
+            later.append(it)
+    return head + first + later
+
+
+_REL_STOP = {
+    "fiyat", "fiyati", "fiyatlari", "bugun", "bugunku", "kac", "tl", "ne", "kadar", "nasil", "guncel",
+    "canli", "son", "dakika", "haber", "haberleri", "the", "price", "today", "icin", "durum", "durumu",
+    "kuru", "kur", "ve", "ile", "oldu", "yorum",
+}
+
+
+def filter_relevant(items: list[dict[str, Any]], text: str, extra: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+    """Baslik/ozetinde sorgunun anahtar kelimelerinden (veya ek piyasa kelimelerinden)
+    hicbiri gecmeyen haber/web sonuclarini eler. Hicbir sey kalmazsa orijinali dondurur."""
+    toks = [w for w in re.findall(r"\w+", fold(text)) if len(w) > 2 and w not in _REL_STOP]
+    stems = {w[:5] for w in toks} | {fold(e)[:5] for e in extra}
+    if not stems:
+        return items
+    keep = []
+    for it in items:
+        blob = fold(f"{it.get('title') or ''} {it.get('summary') or ''}")
+        if any(st in blob for st in stems):
+            keep.append(it)
+    return keep or items
+
+
+async def price(text: str) -> list[dict[str, Any]]:
+    """Cok kaynakli fiyat/piyasa taramasi: Yahoo (canli) + CoinGecko + ECB/Frankfurter
+    + SearXNG taze web + (doviz/altin/borsa icin) Google News + SearXNG haber.
+    Sonuclar alan adina gore cesitlendirilir."""
+    words = set(re.findall(r"\w+", fold(text)))
+    syms = market_symbols(text)
+    tasks: list[Any] = []
+    labels: list[str] = []
+    coins = syms["crypto"] or list(dict.fromkeys(COINS[w] for w in words if w in COINS))
+    for c in coins[:2]:
+        tasks.append(crypto_price(c)); labels.append("crypto")
+    fiats = list(dict.fromkeys(FIAT[w] for w in words if w in FIAT))
+    bases = [f for f in fiats if f != "TRY"]
+    if syms["forex"] and not bases:
+        bases = ["USD", "EUR"] if not syms["metal"] else ["USD"]
+    if syms["metal"] and "USD" not in bases:
+        bases = ["USD"] + bases
+    if not coins and bases and (syms["forex"] or syms["metal"] or words & {"kur", "kuru", "doviz", "tl", "lira", "try", "kac"}):
+        tasks.append(fiat_rates(bases[:2])); labels.append("ecb")
+    tasks.append(searx_fresh_web(text, limit=10)); labels.append("web")
+    market = bool(syms["forex"] or syms["metal"] or syms["stock"])
+    if market:
+        tasks.append(google_news(text, limit=8)); labels.append("news")
+        tasks.append(searx_news(text, limit=8, time_range="week")); labels.append("news")
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    groups: dict[str, list[dict[str, Any]]] = {"yahoo": [], "crypto": [], "ecb": [], "web": [], "news": []}
+    for lab, r in zip(labels, results):
+        if isinstance(r, list):
+            groups[lab].extend(x for x in r if isinstance(x, dict))
+        elif isinstance(r, dict):
+            groups[lab].append(r)
+
+    # Yahoo canli fiyatlar (altin icin TL karsiligi hesabinda USD/TL kullanilir)
+    yahoo_syms = syms["metal"] + syms["forex"] + syms["stock"]
+    usdtry = None
+    if syms["metal"]:
+        try:
+            u = await yahoo_quote("USDTRY=X")
+            usdtry = (u.get("market") or {}).get("price")
+            if "USDTRY=X" not in yahoo_syms:
+                u["title"] = "Dolar/TL (USDTRY=X) - Yahoo Finance canlı (gram altın TL hesabı için)"
+                groups["yahoo"].append(u)
+        except Exception:
+            usdtry = None
+    yres = await asyncio.gather(*[yahoo_quote(s, usdtry) for s in yahoo_syms], return_exceptions=True)
+    groups["yahoo"] = [y for y in yres if isinstance(y, dict)] + groups["yahoo"]
+
+    extra: tuple[str, ...] = ()
+    if syms["metal"]:
+        extra += ("altin", "gold", "ons", "gumus", "silver")
+    if syms["forex"]:
+        extra += ("dolar", "euro", "sterlin", "doviz", "kur", "usd", "eur", "try", "lira")
+    if syms["stock"]:
+        extra += ("borsa", "bist", "endeks", "hisse", "xu100", "nasdaq", "piyasa")
+    groups["web"] = filter_relevant(groups["web"], text, extra)
+    groups["news"] = filter_relevant(groups["news"], text, extra)
+    web = diversify_by_domain(groups["web"], per_domain=1)
+    news_items = diversify_by_domain(groups["news"], per_domain=1)
+    # Harmanlama: canli veri -> ECB/CoinGecko -> farkli alan adlarindan web/haber
+    out: list[dict[str, Any]] = []
+    out += groups["yahoo"] + groups["crypto"] + groups["ecb"]
+    wi, ni = 0, 0
+    while wi < len(web) or ni < len(news_items):
+        if wi < len(web):
+            out.append(web[wi]); wi += 1
+        if ni < len(news_items):
+            out.append(news_items[ni]); ni += 1
+    seen: set[str] = set()
+    uniq = []
+    for it in out:
+        key = str(it.get("url") or it.get("id"))
+        if key in seen:
+            continue
+        seen.add(key)
+        uniq.append(it)
+    return uniq
 
 async def fetch(kind: str, text: str) -> list[dict[str, Any]]:
     if kind == "hava":

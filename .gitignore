@@ -41,3 +41,8 @@ ortak-hafiza/yedek*/
 *.yedek-*
 *.durduruldu
 arama-mcp/.venv-kurulum.log
+data/etkinlik.jsonl
+data/rutinler.json
+data/google-token.json
+data/tmp/
+mobilerun/sablonlar/*.png

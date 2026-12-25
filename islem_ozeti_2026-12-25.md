@@ -1,0 +1,88 @@
+# Voltran Solak — Son İşlerin Özeti (25 Aralık 2026, 01:20–02:05 CET)
+
+Bu dosya, bundan sonra gelen ajanın veya geliştiricinin son durumu hızlıca görüp kaldığı yerden devam edebilmesi için hazırlanmıştır.
+
+## Tamamlanan İşler
+1. **Ortak Hafıza RAG entegrasyonu tamamlandı (`commit 96f04a7`):**
+   - `beyin-mcp` artık her yeni mesajda ve devam turunda Ortak Hafıza'yı (port `8795`) 3 saniye zaman aşımıyla otomatik sorgulayıp çekirdek bilgi + en alakalı 5 kaydı (kayıt başına 2400 karakter, maskeli) bağlama ekliyor.
+   - `SISTEM` talimatına sürekli RAG kuralı eklendi; mevcut 8 test paketi + 8/8 yeni `test_rag_otomatik.py` testi geçti, canlı testte `#340` ve `#341` doğru okundu.
+   - Ortak Hafıza kayıtları: `#339` (işlem özeti), `#340` (geliştirme eksikleri), `#341` (otonom oyun döngüsü), `#342` (gece işlem özeti).
+2. **Onaylı modda hafıza yazma onayı kaldırıldı (`commit b3d336a`):**
+   - `beyin-mcp` onaylı moddayken yalnızca `hafiza_yaz` onaysız çalışıyor; dosya yazma ve komut çalıştırma onayları aynen duruyor. `beyin-mcp` sağlıklı şekilde yeniden başlatıldı (`/api/health` -> `ok: true`).
+3. **Otonom oyun döngüsü hazır (`commit c7e6c72`):**
+   - Dosyalar: `mobilerun/otonom_oyun.py`, `mobilerun/otonom_baslat.sh`, `mobilerun/test_otonom_oyun.py`.
+   - OpenCV kullanmadan mevcut `mobil-mcp` (3940) ve hibrit görsel `model-mcp` (3934) ile çalışıyor; 26/26 çevrimdışı birim testi geçti.
+   - Güvenlik sınırları: ödeme/mağaza/yasaklı kelime engeli, yanlış uygulama durdurması, üst çubuk (`y < 80`) koruması, üst üste 3 aynı ekranda veya 3 hatada otomatik durma, `touch /tmp/voltran-otonom-dur` ile durdurma.
+   - **Durum:** Canlı telefonda henüz denenmedi; önce `--kuru-calistir` ile kuru çalıştırma bekliyor. Telefon şarjı bittiği için oyun canlı testi yarına kaldı.
+4. **Gece uyku servisi doğrulandı:**
+   - `ortak-hafiza-uyku.timer` 25 Aralık 02:00:00 CET'de devreye girdi, otomatik veritabanı yedeği aldı (`hafiza-20261225-020000.db`). 7 günden eski kısa kayıt olmadığı için özetleme/silme sıfır oldu ve temiz kapandı.
+
+## Kalan Geliştirme Eksikleri (`gelistirme_eksikler.txt`)
+1. Yavaş ekran sorgusu (sık butonlar için yerel OpenCV / şablon eşleştirmesi)
+2. Uzun çok adımlı döngülerde takılmalar (adım izleyici, checkpoint, araç zorlaması)
+3. Ekran koordinat isabeti (çift aşamalı kırpma / yüksek kontrastlı ızgara)
+4. Gmail, Google Takvim ve Google Drive bağlayıcıları
+5. Zamanlı rutinler ve proaktif bildirimler
+6. Merkezi servis bakım ve hata takip arayüzü
+7. Web panelinde arka plan işlemlerinin canlı akışı
+
+## Yarın Kaldığımız Yerden Devam
+- Telefon şarj olunca `cd /media/s/PROJELER/Voltran/mobilerun && ./otonom_baslat.sh --kuru-calistir` ile dokunmadan test, ardından canlı deneme (Last Shelter Merkez Lv.3 oldu; yeşil tikli görev ödülünün toplanması ve bağlı kadının kurtarılması bekliyor).
+- Ardından `gelistirme_eksikler.txt` listesindeki kalan maddeler sırayla ele alınabilir.
+
+---
+
+## Önceki Oturum Özeti (24–25 Aralık 2026, 01:13'e kadar)
+
+VOLTRAN SOLAK — İŞLEM ÖZETİ (HAFIZA TAZELİĞİ)
+Tarih: 24–25 Aralık 2026 (Paris saati / CET)
+Klasör: /media/s/PROJELER/Voltran
+
+======================================================================
+1. MOBİLERUN MCP KURULUMU VE KABLOSUZ TELEFON BAĞLANTISI
+======================================================================
+- Mobilerun 1.0.0, `/media/s/PROJELER/Voltran/mobilerun/.venv` içine kuruldu ve yerel JSON-RPC MCP köprüsü (`mobil-mcp`, port 3940) Voltran Solak'a bağlandı (commit `494ba5c`).
+- Portal APK gerekmeden `AndroidDriver (portal_mode="disabled")` ve `adb` üzerinden Redmi 13'e Wi-Fi ADB (`192.168.1.1`, kablosuz seri otomatik eşleştirme, commit `202e21e`) ile bağlanıldı.
+- 7 telefon aracı eklendi: `telefon_durum`, `telefon_ekran`, `telefon_dokun`, `telefon_kaydir`, `telefon_tus`, `telefon_yazi`, `telefon_uygulama`.
+- Ödeme, mağaza, Google Play, banka ve kart ekranları için sert finansal güvenlik engeli ve doğal insan temposu aktif edildi.
+
+======================================================================
+2. HIZLI EKRAN MODU VE DOĞAL TEMPO İYİLEŞTİRMESİ
+======================================================================
+- `telefon_ekran` aracına `hizli=True` modu eklendi (commit `394ba5c`): oyunlarda ağır `uiautomator` arayüz ağacı okuması atlanıyor, paket/aktivite düzeyindeki finansal engel korunuyor.
+- Canlı Wi-Fi ADB ölçümü (Redmi 13):
+  - Normal mod (`hizli=False`): ortanca ~7,2 sn (7183 ms)
+  - Hızlı mod (`hizli=True`): ortanca ~3,9 sn (3858 ms) — yaklaşık %46 hızlanma.
+- Doğal tempo 250–750 ms, 3 px sapma ve 30 adımda 3 sn mola olarak güncellendi.
+- `/saglik` uç noktasındaki kablosuz seri kontrolü düzeltildi (`telefon_bagli: true`); `test_mobil_mcp.py` 38/38 geçti.
+
+======================================================================
+3. YEREL GPU (RTX 5060 Ti 16G) VE QWEN3-VL 8B TESTİ
+======================================================================
+- Unsloth Studio (~8,7 GB VRAM tutan `Ternary-Bonsai-2.5-27B`) kalıcı kapatılmadan geçici olarak durduruldu (`hafiza` 8765 ve `ortak-hafiza` 8795 çalışmaya devam ediyor).
+  - Unsloth'u geri başlatma komutu: `/home/s/.local/bin/unsloth-web-baslat.sh` (sonraki oturum açılışında da otomatik başlar).
+- Ollama'daki `qwen3-vl:8b-instruct` (5,8 GB) %100 GPU'ya yüklendi (toplam 8,6 GB dolu / 7,2 GB boş VRAM).
+- Yeni oyun ekran görüntüsünde sıcak yanıt süresi ~4,1–4,9 sn ölçüldü (ücretsiz ve yerel, fakat buluttaki ~2,1–2,6 sn'lik GPT-4o Mini'den yavaş).
+
+======================================================================
+4. HİBRİT GÖRSEL MODEL YÖNLENDİRMESİ (BULUT + YEREL GPU)
+======================================================================
+- `model-mcp` (port 3934, `/api/gorsel-incele`) ve `beyin-mcp` (port 3936, `ekrani_incele`) içine hibrit yönlendirme eklendi (commit `c356aa6`), tüm testler (+12 yeni hibrit testi) geçti, servisler yeniden başlatıldı:
+  - `hibrit` (varsayılan): 1) OpenRouter `openai/gpt-4o-mini` (8 sn eşik) -> 2) Yerel Ollama `qwen3-vl:8b-instruct` (GPU, 25 sn) -> 3) OpenRouter `qwen/qwen3-vl-8b-instruct` -> 4) NVIDIA Nemotron.
+  - `yerel`: Doğrudan yerel GPU (`qwen3-vl:8b-instruct`), hata olursa buluta düşer.
+  - `bulut`: Yalnızca bulut zinciri.
+- Canlı ölçüm: `hibrit` ~2,6 sn, `yerel` sıcak ~4,1 sn.
+- Canlı OpenRouter maliyet hesabı: `gpt-4o-mini` ile 100 ekran görüntüsü ~$0,04 (aylık günde 100 ekran ~$1,25).
+
+======================================================================
+5. LAST SHELTER: SURVIVAL CANLI TEST DURUMU
+======================================================================
+- Wi-Fi Mobilerun üzerinden birden fazla tur başarıyla oynatıldı (sıfır ödeme/mağaza/elmas harcaması):
+  - Koridor zombi savaşı kazanıldı, Jeneratör kuruldu, Hızlı Konuşlandırma yapıldı, Merkez Lv.2'ye ücretsiz kaynakla yükseltildi.
+  - Isabella kurtarıldı, yeni kahraman olarak açıldı ve 10. seviyeye çıkarıldı; 1. Bölüm ödülü toplandı, 2. Bölüm açıldı, Duvar inşa edildi ve "Tarım Bölgesini Temizle" tamamlandı.
+  - Şu anki durum: Elmas 70 (sadece oyun içi ücretsiz ödüller), bağlı kadının arkasındaki kapı kilitli ve açılması için **3. Seviye Merkez** gerekiyor.
+
+======================================================================
+6. KAYDEDİLEN DİĞER BELGELER
+======================================================================
+- `/media/s/PROJELER/Voltran/gelistirme_eksikler.txt`: Voltran Solak için 7 maddelik 2026 geliştirme ve eksikler listesi (OpenCV hızlı buton tanıma, uzun döngü kararlılığı, koordinat isabeti, günlük hesap bağlayıcıları, zamanlı rutin/bildirim, merkezi bakım arayüzü, web panelinde canlı arka plan etkinlik akışı).

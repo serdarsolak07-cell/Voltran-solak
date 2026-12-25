@@ -29,6 +29,7 @@ SOURCE_LABELS = {
     "searxng_news": "Haber",
     "fiyat": "Fiyat",
     "fiyat_web": "Fiyat-web",
+    "yahoo": "Yahoo",
 }
 
 

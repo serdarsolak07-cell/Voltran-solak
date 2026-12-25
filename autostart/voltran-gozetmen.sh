@@ -25,6 +25,9 @@ MODS=(
   "web-mcp:.run/web-mcp.pid"
   "model-mcp:.run/model-mcp.pid"
   "arama-mcp:.run/arama-mcp.pid"
+  "talimat-mcp:.run/talimat-mcp.pid"
+  "mobilerun:.run/mobil-mcp.pid"
+  "bakim-mcp:.run/bakim-mcp.pid"
   "beyin-mcp:.run/beyin-mcp.pid"
 )
 

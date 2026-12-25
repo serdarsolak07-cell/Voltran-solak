@@ -1048,10 +1048,26 @@ def izgara_ciz(yol):
 
 
 
+def bolge_kirp(yol, x, y, yaricap=160, buyut=3):
+    """Iki asamali hedefleme yardimcisi (ortak.koordinat)."""
+    import sys as _sys
+    _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from ortak.koordinat import bolge_kirp as _bk
+    return _bk(yol, x, y, yaricap, buyut)
+
 def gorsel_incele(args):
     yol = gorsel_yolu_dogrula(args.get("dosya_yolu"))
     soru = str(args.get("soru") or "").strip()[:4000] or \
         "Ekranda ne var? Acik pencereleri, dugmeleri ve onemli yazilari anlat."
+    bolge_bilgi = None
+    if args.get("bolge_x") is not None and args.get("bolge_y") is not None:
+        try:
+            bolge_bilgi = bolge_kirp(yol, int(args["bolge_x"]), int(args["bolge_y"]))
+            yol = Path(bolge_bilgi["dosya"])
+            soru += (" Bu kirpilmis/buyutulmus bolgedir; kirmizi arti onceki tahmindir. "
+                     "Tam merkezi bu goruntude bul.")
+        except Exception:
+            bolge_bilgi = None
     izgara_yolu = None
     try:
         izgara_yolu = izgara_ciz(yol)

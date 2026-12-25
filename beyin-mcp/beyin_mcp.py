@@ -85,7 +85,7 @@ MODULLER = {  # ad -> (mcp portu, config klasoru or None)
     "plugin": (3924, "plugin-mcp"), "web": (3933, "web-mcp"),
     "model": (3935, "model-mcp"), "hafiza": (8795, None),
     "arama": (3938, None), "talimat": (3939, None),
-    "mobil": (3940, None),
+    "mobil": (3940, None), "bakim": (3941, None),
 }
 
 def modul_token(klasor):
@@ -165,6 +165,15 @@ ARACLAR = {
  "telefon_tus": ("mobil", "telefon_tus", "Telefon sistem tusu: geri | ana_ekran | enter | son_uygulamalar", S({"tus": STR, "insan_temposu": BOOL}, ["tus"]), False, False),
  "telefon_yazi": ("mobil", "telefon_yazi", "Telefonda odakli alana metin yazar (kart no/IBAN ve odeme ekranlari engelli)", S({"metin": STR, "temizle": BOOL, "insan_temposu": BOOL}, ["metin"]), False, False),
  "telefon_uygulama": ("mobil", "telefon_uygulama", "Telefon uygulamalari: islem=liste (ara=...), ac veya kapat (paket=...). Magaza/odeme/banka uygulamalari acilmaz", S({"islem": STR, "paket": STR, "ara": STR, "sistem": BOOL}), False, False),
+ "sistem_sagligi": ("bakim", "sistem_sagligi", "Merkezi bakim: tum moduller, GPU/VRAM, son yedek, gorev durumlari, baglayicilar (bakim-mcp 3941)", S({}), False, False),
+ "etkinlikler": ("bakim", "etkinlikler", "Canli arka plan etkinlik akisi: telefon dokunuslari, rutinler, modul olaylari", S({"limit": INT}), False, False),
+ "rutin_listele": ("bakim", "rutin_listele", "Zamanli rutinleri listele", S({}), False, False),
+ "rutin_ekle": ("bakim", "rutin_ekle", "Zamanli rutin ekle: aralik_dakika veya saat HH:MM", S({"ad": STR, "gorev": STR, "aralik_dakika": INT, "saat": STR}, ["ad", "gorev"]), True, False),
+ "baglayici_durum": ("bakim", "baglayici_durum", "Gmail/Takvim/Drive/Telegram baglanti durumu (salt-okunur/taslak)", S({}), False, False),
+ "gmail_ara": ("bakim", "gmail_ara", "Gmail salt-okunur arama (bagliysa)", S({"sorgu": STR, "adet": INT}), False, False),
+ "takvim_yaklasan": ("bakim", "takvim_yaklasan", "Yaklasan takvim etkinlikleri (bagliysa)", S({"adet": INT}), False, False),
+ "drive_ara": ("bakim", "drive_ara", "Google Drive dosya arama (bagliysa)", S({"sorgu": STR, "adet": INT}), False, False),
+ "sablon_bul": ("bakim", "sablon_bul", "Ekranda kayitli buton sablonunu hizli yerel tanima ile bul (VLM oncesi)", S({"ekran_yolu": STR, "ad": STR}, ["ekran_yolu"]), False, False),
  "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3940, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
  "katalog_kur": ("ic", "katalog_kur", "skill/plugin/tools/web katalogundaki bir ogeyi proje klasorune (/media/s/PROJELER/<hedef>) guvenle kurar/kopyalar (tur: skill|plugin|tools|web)", S({"tur": STR, "ad": STR, "hedef": STR, "uzerine_yaz": BOOL}, ["tur", "ad", "hedef"]), True, False),
  "web_sayfa_oku": ("ic", "web_sayfa_oku", "Genel internetteki bir http(s) sayfasini headless tarayiciyla (JS renderli) okur; baslik, temiz metin ve ana baglantilari dondurur (ic ag/yerel adresler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),

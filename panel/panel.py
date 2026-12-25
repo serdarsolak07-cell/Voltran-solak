@@ -43,6 +43,7 @@ MODULES = [
     ("arama-mcp", "Web Arama", 3938, 3938, "Web araması + kaynaklı kısa cevap"),
     ("talimat-mcp", "Talimat / SpecKit", 3939, 3939, "Şartname + plan + görev + talimat üretici"),
     ("mobilerun", "Mobil / Mobilerun", 3940, 3940, "Telefon kontrolü (Redmi 13, Mobilerun + ADB)"),
+    ("bakim-mcp", "Bakım / Sağlık", 3941, 3941, "Sistem sağlığı, etkinlik akışı, rutinler, bağlayıcılar"),
 ]
 STDIO = {
     "skill-mcp": "bash /media/s/PROJELER/Voltran/skill-mcp/scripts/mcp.sh",
@@ -57,6 +58,7 @@ STDIO = {
     "arama-mcp": "/media/s/PROJELER/Voltran/arama-mcp/.venv/bin/python /media/s/PROJELER/Voltran/arama-mcp/scripts/mcp_stdio.py",
     "talimat-mcp": "bash /media/s/PROJELER/Voltran/talimat-mcp/scripts/mcp.sh",
     "mobilerun": "bash /media/s/PROJELER/Voltran/mobilerun/scripts/mcp.sh",
+    "bakim-mcp": "bash /media/s/PROJELER/Voltran/bakim-mcp/scripts/mcp.sh",
 }
 PROVIDERS = [
     {"id": "deepseek", "ad": "DeepSeek", "env": "DEEPSEEK_API_KEY",
@@ -904,7 +906,7 @@ body.side-closed aside{display:none}
 <button class="tab" data-p="mcp">MCP Modüller</button>
 <button class="tab" data-p="sistemler">Hazır Sistemler</button>
 <button class="tab" data-p="ses">Ses / Mikrofon</button>
-<button class="tab" data-p="sohbet">Sohbet</button></div>
+<button class="tab" data-p="sohbet">Sohbet</button><button class="tab" data-p="saglik" onclick="loadSaglik()">Sağlık &amp; Etkinlik</button></div>
 
 <div class="pane on" id="p-genel">
 <div class="row"><label>Tema<small>Koyu / açık / mor</small></label>
@@ -945,6 +947,10 @@ body.side-closed aside{display:none}
 <div id="providers"></div>
 </div>
 
+<div class="pane" id="p-saglik">
+<p class="mut">Merkezi bakım: modül durumu, GPU, yedek, görevler ve canlı arka plan etkinlik akışı (bakim-mcp 3941).</p>
+<button class="btn ghost sm" onclick="loadSaglik()">Yenile</button>
+<div id="saglik-ozet" style="margin:10px 0"></div><div id="etkinlik-liste"></div></div>
 <div class="pane" id="p-mcp">
 <p class="mut">Her modül ayrı MCP sunucusu; başlat/durdur buradan. Panel adresi ve MCP adresi kartta.</p>
 <div id="mcpmods"></div>
@@ -1192,6 +1198,10 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
  document.querySelectorAll('.pane').forEach(x=>x.classList.remove('on'));
  $('p-'+t.dataset.p).classList.add('on')});
 
+async function loadSaglik(){try{const s=await jget('/api/saglik');const e=await jget('/api/etkinlik');
+$('saglik-ozet').innerHTML='<b>'+s.acik_sayisi+'/'+s.toplam+' modül açık</b> · GPU: '+(s.gpu||'-')+'<br>Görevler: '+JSON.stringify(s.gorev_durumlari||{})+'<br>Son yedek: '+(s.son_yedek||'-')+'<br>'+s.moduller.map(m=>(m.acik?'🟢':'🔴')+' '+m.id+' :'+m.port).join(' · ');
+$('etkinlik-liste').innerHTML='<h4>Canlı Etkinlik Akışı</h4>'+(e.etkinlikler||[]).slice(0,50).map(x=>'<div class="mut">'+new Date(x.zaman*1000).toLocaleTimeString()+' · '+x.kaynak+' · '+x.olay+' · '+(x.detay||'')+'</div>').join('');
+}catch(err){$('saglik-ozet').textContent='Bakım modülü kapalı (3941): '+err}}
 async function loadMods(){try{const d=await jget('/api/modules');MODS=d.modules;
  const up=MODS.filter(m=>m.up).length;
  $('upcount').textContent=up+'/'+MODS.length+' modül çalışıyor';
@@ -1668,6 +1678,13 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, (VOLTRAN / "gui" / "logo.png").read_bytes(), "image/png")
             except OSError:
                 self._send(404, {"error": "logo yok"})
+        elif p in ("/api/saglik", "/api/etkinlik"):
+            try:
+                _u = "http://127.0.0.1:3941" + p
+                with urllib.request.urlopen(_u, timeout=5) as _r:
+                    self._send(200, json.loads(_r.read().decode()))
+            except Exception as _e:
+                self._send(502, {"error": f"bakim-mcp kapali: {_e}"})
         elif p == "/api/modules":
             self._send(200, {"modules": modules_status()})
         elif p == "/api/ayarlar":

@@ -183,6 +183,24 @@ class SearchGraph:
         merged = self._rank(collected, query, prefs["total_results"], {**(intent or {}), "original": q.original})
         rerank_info = await self._semantic_rerank(merged, q.original or query)
         merged = self._pin_fresh(merged, q.original or query)
+        # SIM-47: prompt enjeksiyon korumasi - dis web icerigi modele ve cagirana gitmeden temizlenir
+        from app.sanitize import sanitize_items
+
+        merged, sanitize_stats = sanitize_items(merged)
+        try:
+            from app.fresh import classify as _cls, diversify_by_domain
+
+            if _cls(q.original or query) == "fiyat":
+                # tek site ust sonuclari doldurmasin; yapisal taze kaynaklar (Yahoo/ECB/CoinGecko) basta kalir
+                n_struct = 0
+                for m in merged:
+                    if m.get("fresh") and m.get("source") in {"yahoo", "fiyat"}:
+                        n_struct += 1
+                    else:
+                        break
+                merged = diversify_by_domain(merged, per_domain=1, keep_first=n_struct)
+        except Exception:
+            pass
         answer = None
         if prefs.get("answer_enabled", True) and merged:
             from app.answer import synthesize
@@ -213,6 +231,7 @@ class SearchGraph:
                 "sources": per_source_counts,
                 "answer": answer,
                 "rerank": rerank_info,
+                "sanitize": sanitize_stats,
                 "deep": deep,
                 "elapsed": round(time.time() - t0, 3),
             },
@@ -283,7 +302,9 @@ class SearchGraph:
         self.store.add_trace(session_id, "inspect", "start", {"id": item.get("id")})
         info = await self.inspector.inspect(item)
         self.store.add_trace(session_id, "inspect", "ok", {"title": info.get("title")})
-        return info
+        from app.sanitize import sanitize_item
+
+        return sanitize_item(info) if isinstance(info, dict) else info
 
     async def run_arena(self, session_id: str, prompt: str, models: list[str]) -> list[dict[str, Any]]:
         self.store.add_trace(session_id, "arena", "start", {"n": len(models)})
@@ -354,7 +375,7 @@ class SearchGraph:
             web_bonus = 0.0
             if item.get("fresh") and fresh_kind and item.get("fresh_kind", fresh_kind) == fresh_kind:
                 # Taze kaynak (Open-Meteo / haber / fiyat) ilgili sorguda one cikar.
-                web_bonus = 1.6 if source in {"openmeteo", "fiyat"} else 1.1
+                web_bonus = 1.6 if source in {"openmeteo", "fiyat", "yahoo"} else 1.1
             elif general:
                 if source == "searxng":
                     web_bonus = 0.9 - 0.03 * float(item.get("web_rank") or 0)
@@ -428,8 +449,12 @@ class SearchGraph:
             return merged
         rest = [m for m in merged if not m.get("fresh")]
         if kind in {"hava", "fiyat"}:
-            primary = [m for m in fresh_items if m.get("source") in {"openmeteo", "fiyat"}]
-            secondary = [m for m in fresh_items if m.get("source") not in {"openmeteo", "fiyat"}]
+            primary = [m for m in fresh_items if m.get("source") in {"openmeteo", "fiyat", "yahoo"}]
+            secondary = [m for m in fresh_items if m.get("source") not in {"openmeteo", "fiyat", "yahoo"}]
+            if kind == "fiyat":
+                # Yahoo canli veri en uste, ardindan ECB/CoinGecko
+                primary = [m for m in primary if m.get("source") == "yahoo"] + \
+                          [m for m in primary if m.get("source") != "yahoo"]
             return primary + secondary + rest
         head = fresh_items[:4]
         return head + rest[:2] + fresh_items[4:] + rest[2:]

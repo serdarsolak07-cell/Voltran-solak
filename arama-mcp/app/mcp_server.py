@@ -163,7 +163,12 @@ class McpProtocol:
             deep=deep if isinstance(deep, bool) else None,
             sources=override,
         )
-        results = payload.get("results") or []
+        from app.sanitize import sanitize_items, sanitize_text
+
+        results, _san = sanitize_items(payload.get("results") or [])
+        payload = {**payload, "results": results}
+        if isinstance(payload.get("answer"), dict) and payload["answer"].get("text"):
+            payload["answer"] = {**payload["answer"], "text": sanitize_text(payload["answer"]["text"])[0]}
         text = format_results(payload)
         answer = payload.get("answer") or {}
         top = slim_results(results, limit=12)
@@ -179,6 +184,9 @@ class McpProtocol:
             "sources": payload.get("sources") or {},
             "errors": payload.get("errors") or [],
             "results": top,
+            "cross_check": (answer.get("cross_check") if isinstance(answer, dict) else None) or {},
+            "injection_flags": int((payload.get("sanitize") or {}).get("injection_flags") or 0)
+            + int((answer.get("injection_flags") if isinstance(answer, dict) else 0) or 0),
         }
         return text, structured
 
@@ -281,7 +289,9 @@ class McpProtocol:
         item = args.get("item")
         if not isinstance(item, dict) or not item:
             raise ValueError("item zorunlu")
-        info = await graph.inspect_item("mcp", item)
+        from app.sanitize import sanitize_item
+
+        info = sanitize_item(await graph.inspect_item("mcp", item))
         text = "\n".join(
             [str(info.get("title") or item.get("title") or ""), str(info.get("url") or "")]
             + [f"- {feature}" for feature in (info.get("features") or [])]

@@ -21,6 +21,13 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent))
+try:
+    from ortak import etkinlik as _etkinlik
+    from ortak.durum_izleyici import DurumIzleyici as _Izleyici
+    from ortak.sablon_tanima import sablon_bul as _sablon_bul, sablon_listele as _sablon_listele
+except Exception:
+    _etkinlik = _Izleyici = _sablon_bul = _sablon_listele = None
 
 VARSAYILAN_MOBIL = "http://127.0.0.1:3940/mcp"
 VARSAYILAN_MODEL = "http://127.0.0.1:3934/api/gorsel-incele"
@@ -316,6 +323,8 @@ def dongu(args, istemci, log):
     ardisik_hata = 0
     gecmis = []
     eylem_sayisi = 0
+    izleyici = _Izleyici("/tmp/voltran-otonom-checkpoint.json", esik=2) if _Izleyici else None
+    if _etkinlik: _etkinlik.yaz("otonom-oyun", "basladi", args.oyun)
     esik = max(1, int(args.takilma_esik))
 
     def dur(sebep, kod=0):
@@ -356,6 +365,20 @@ def dongu(args, istemci, log):
         if ayni_sayac + 1 >= esik:
             return dur("takilma: ekran ust uste %d kez ayni kaldi (esik %d)" % (ayni_sayac + 1, esik))
 
+        # 3b) hizli sablon tanima: kayitli buton bulunursa VLM'e sormadan dokun
+        if _sablon_bul and _sablon_listele and _sablon_listele() and not args.kuru_calistir:
+            try:
+                _sb = _sablon_bul(yol)
+            except Exception:
+                _sb = None
+            if _sb and koordinat_guvenli_mi(_sb["x"], _sb["y"], genislik, yukseklik)[0]:
+                log("adim %d: sablon '%s' skor=%.2f xy=(%s,%s) %sms -> dokunuldu (VLM atlandi)"
+                    % (adim, _sb["ad"], _sb["skor"], _sb["x"], _sb["y"], _sb["sure_ms"]))
+                if _etkinlik: _etkinlik.yaz("otonom-oyun", "sablon_dokunus", _sb["ad"], x=_sb["x"], y=_sb["y"])
+                istemci.mobil_arac("telefon_dokun", {"x": _sb["x"], "y": _sb["y"]})
+                eylem_sayisi += 1
+                _bekle_kesilebilir(args.bekle, args.dur_dosyasi)
+                continue
         # 4) gorsel karar
         t0 = time.monotonic()
         try:
@@ -434,6 +457,14 @@ def dongu(args, istemci, log):
                                                           "x2": karar["x2"], "y2": karar["y2"]})
                 eylem_sayisi += 1
                 log(ozet + " -> yapildi")
+                if _etkinlik: _etkinlik.yaz("otonom-oyun", karar["eylem"], karar["neden"][:120], x=karar["x"], y=karar["y"])
+                if izleyici:
+                    _karar = izleyici.kaydet({"eylem": karar["eylem"], "x": karar["x"], "y": karar["y"]}, yol, karar["neden"])
+                    if _karar == "dur":
+                        return dur("durum izleyici: ayni eylem ayni ekranda sonuc vermedi, checkpoint kaydedildi")
+                    if _karar == "strateji_degistir":
+                        log("durum izleyici: ayni eylem tekrarlandi, sonraki adimda farkli strateji dene")
+                        gecmis.append("UYARI: onceki eylem ekrani degistirmedi, farkli yere/eyleme git")
             except Exception as e:
                 log(ozet + " -> eylem hatasi: %s" % e)
                 if "SERT ENGEL" in str(e) or "finansal" in _tr_kucuk(e):
