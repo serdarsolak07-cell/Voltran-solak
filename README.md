@@ -24,6 +24,9 @@ the rest keeps working.*
 
 </div>
 
+
+**Keywords:** AI agent, local AI assistant, MCP, Model Context Protocol, multi-agent orchestrator, self-hosted AI, Ollama, LM Studio, local LLM, AI automation, browser automation, phone control, voice assistant, Turkish AI assistant
+
 ---
 
 ## 🚀 Quick start (3 steps)

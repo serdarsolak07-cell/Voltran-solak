@@ -24,6 +24,9 @@ geri kalanı çalışmaya devam eder.*
 
 </div>
 
+
+**Anahtar kelimeler:** yapay zeka ajanı, yerel yapay zeka asistanı, MCP, Model Context Protocol, çok ajanlı sistem, kendi bilgisayarında AI, Ollama, LM Studio, yerel LLM, yapay zeka otomasyonu, tarayıcı otomasyonu, telefon kontrolü, sesli asistan, Türkçe yapay zeka asistanı
+
 ---
 
 ## 🚀 Hızlı başlangıç (3 adım)
