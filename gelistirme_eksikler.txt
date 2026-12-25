@@ -116,3 +116,13 @@ EK (25 Aralik 2026, Muse - tarayici modulleri)
   14/14 acik, panel 15/15. Finansal engel pw/dt icin de gecerli.
 - Profiller izole (giris saklanmaz); girisli site gerekirse ayri karar.
 - Kalan: gercek sablon kaydi + otonom oyun canli telefon testi, Google OAuth.
+
+EK (25 Aralik 2026, Muse - OpenCV kurulumu)
+- cv2 hicbir ortamda yoktu, sablon tanima NumPy yedegine dusuyordu.
+  opencv-python-headless 5.1.0.95 + numpy + Pillow, uv ile mobilerun/.venv
+  ve yeni ortak/.venv icine kuruldu; bakim-mcp ortak/.venv kullanir
+  (baslat.sh + scripts/mcp.sh, yedek sistem python3).
+  Bagimliliklar: ortak/requirements.txt.
+- Hiz (1080x2400 ekran, 200x120 sablon): NumPy ~545 ms -> OpenCV ~51 ms
+  (yaklasik 10 kat). Testler + canli bakim sablon_bul (motor=opencv) gecti.
+- Kalan: gercek sablon kaydi + otonom oyun canli telefon testi, Google OAuth.

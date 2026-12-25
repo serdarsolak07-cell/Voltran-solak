@@ -1,10 +1,10 @@
 """Sablon kaydetme/test araci (telefonsuz hazirlik).
 
 Kullanim:
-  python3 mobilerun/sablon_araci.py listele
-  python3 mobilerun/sablon_araci.py kaydet EKRAN.png onar 100 200 120 60
-  python3 mobilerun/sablon_araci.py test EKRAN.png [ad] [esik]
-  python3 mobilerun/sablon_araci.py ornek-test
+  mobilerun/.venv/bin/python mobilerun/sablon_araci.py listele
+  mobilerun/.venv/bin/python mobilerun/sablon_araci.py kaydet EKRAN.png onar 100 200 120 60
+  mobilerun/.venv/bin/python mobilerun/sablon_araci.py test EKRAN.png [ad] [esik]
+  mobilerun/.venv/bin/python mobilerun/sablon_araci.py ornek-test
 
 Kaydedilen sablonlar mobilerun/sablonlar/<ad>.png olur; otonom dongu
 VLM'den once bunlari dener. Gercek buton sablonlari, telefon bagliyken

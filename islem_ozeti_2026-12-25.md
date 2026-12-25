@@ -148,3 +148,33 @@ Klasör: /media/s/PROJELER/Voltran
 - Kalan eksikler: gerçek buton şablon kaydı + otonom oyun canlı telefon
   testi, Google OAuth (acelesi yok). Tarayıcı profilleri izole olduğu
   için girişli siteler bu modüllerde çalışmaz (bilerek).
+
+## Ek: OpenCV (cv2) Kurulumu (25 Aralık 2026, Muse)
+
+- Serdar'ın uyarısıyla kontrol edildi: cv2 hiçbir ortamda yoktu (sistem
+  python3'te numpy+PIL vardı, mobilerun/.venv'de üçü de yoktu); şablon
+  tanıma sessizce NumPy yedeğine düşüyordu.
+- Kuruldu: `opencv-python-headless` 5.1.0.95 (cv2 5.1.0) + numpy 2.5.5 +
+  Pillow 13.0.0, uv ile iki ortama:
+  - `mobilerun/.venv` (otonom oyun döngüsü + şablon aracı)
+  - `ortak/.venv` (yeni paylaşımlı ortam; bakim-mcp artık bunu kullanır,
+    yoksa sistem python3'e düşer: baslat.sh + scripts/mcp.sh güncellendi)
+- Bağımlılık listesi: `ortak/requirements.txt` (kurulum komutu içinde).
+  Sistem python3'e bilerek kurulmadı (externally-managed; Voltran ortamı
+  venv'lerde tutuldu). Şablon aracı kullanım satırları venv python'una
+  çevrildi.
+- Hız ölçümü (1080x2400 sentetik ekran, 200x120 şablon, skor 1.0,
+  koordinat doğru x=800 y=1560):
+  - NumPy yedeği: ~542-547 ms
+  - OpenCV: ~51-57 ms (yaklaşık 10 kat hızlı; ilk çağrı ~100 ms)
+- Testler: iki venv'de cv2 import; `bakim-mcp/test_bakim.py` (motor:
+  opencv, 28 ms) ve `mobilerun/test_sablon_araci.py` + `ornek-test`
+  geçti. bakim-mcp yeniden başlatıldı (ortak/.venv ile), canlı MCP
+  sablon_bul çağrısı motor=opencv döndü (geçici test şablonu silindi,
+  sablonlar klasörü yine boş). Panel 15 modül, beyin 14/14, 68 araç.
+- Sorun/çözüm: MuseLink sandbox'ında /tmp yazılamıyor, test dosyaları
+  data/tmp altına alındı; PYTHONHOME sızıntısı yine unset edildi;
+  kabuk değişken genişletmesi başlatıcı yazımını bozdu, base64 ile
+  düzeltildi. Yedekler _yedekler/*20261225-opencv*.
+- Kalan eksikler: gerçek buton şablon kaydı + otonom oyun canlı telefon
+  testi (telefon şarjda), Google OAuth (acelesi yok).
