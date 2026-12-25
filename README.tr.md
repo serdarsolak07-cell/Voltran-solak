@@ -135,7 +135,7 @@ hiçbir şey internete açılmaz.
   telefon/masaüstü oyunları için 🎮 Oyuncu modu.
 - 🛡️ **Onaylı mod:** dosya yazma ve komutlar onayını isteyebilir;
   gözcü modülü işi bağımsız inceler.
-- ⚡ **Paralel araçlar:** bağımsız okuma/arama çağrıları paralel
+- **Paralel araçlar:** bağımsız okuma/arama çağrıları paralel
   çalışır (en fazla 4); yazmalar her zaman tek tek yapılır.
 - 🧠 **Ortak Hafıza:** ajanlar ortak hafızayı okur/yazar; ilgili
   kayıtlar her turun başında otomatik çekilir.

@@ -135,7 +135,7 @@ internet by default.
   and 🎮 Player mode for phone/desktop games.
 - 🛡️ **Approval mode:** file writes and commands can require your
   approval; the watcher module reviews work independently.
-- ⚡ **Parallel tools:** independent read/search calls run in
+- **Parallel tools:** independent read/search calls run in
   parallel (up to 4); writes always run one at a time.
 - 🧠 **Shared memory (Ortak Hafıza):** agents read/write a common
   memory; relevant memories are pulled in at the start of a turn.
@@ -258,7 +258,7 @@ Bundled third-party components keep their own licences
 
 <div align="center">
 
-**Voltran Solak** — built piece by piece, joined with MCP ⚡
+**Voltran Solak** — built piece by piece, joined with MCP
 
 [🇹🇷 Türkçe README](README.tr.md)
 
