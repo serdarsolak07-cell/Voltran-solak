@@ -152,3 +152,17 @@ EK (25 Aralik 2026, Muse - QR eslestirme + telefon baglandi)
   Test genisletildi ve gecti; gercek QR tarama testi yapilmadi.
 - Kalan: gercek sablon kaydi + otonom oyun canli testi (telefon bagli),
   Google OAuth.
+
+EK (25 Aralik 2026 - TR|EN dugmesi + README + otomatik kurulum)
+======================================================================
+- Panel sag uste gorunur TR|EN dil dugmesi eklendi, secim kalici;
+  Ayarlar'daki dil seciminin kaydedilmeme hatasi duzeltildi.
+  Test: panel/test_dil.py genisletildi ve gecti.
+- Kok README.md (EN) + README.tr.md (TR) gorsel sablonla yazildi,
+  sag ustte dil baglantilari. GitHub'a GONDERILMEDI.
+- Otomatik kurulum: kurulum.py + kurulum.sh/.bat/.ps1;
+  capraz-platform baslatici voltran_baslat.py + voltran-baslat.bat.
+  Linux tam (15 modul), Windows/macOS cekirdek; tarayici/telefon
+  modulleri yol ayari isteyebilir. Canli Win/Mac kurulum testi yok.
+- Kalan: GitHub karari + sir taramasi, gercek sablon + oyun canli
+  testi, Google OAuth.

@@ -248,3 +248,40 @@ Klasör: /media/s/PROJELER/Voltran
 - Kalan eksikler: gerçek buton şablon kaydı + otonom oyun canlı telefon
   testi (telefon artık bağlı, hazır), QR tarama canlı testi (isteğe
   bağlı), Google OAuth (acelesi yok).
+
+## Ek: Sağ üst TR|EN düğmesi + TR/EN README + otomatik kurulum (25 Aralık 2026, Muse)
+
+- Panel üst barının sağına görünür **TR | EN** dil düğmesi eklendi
+  (ses düğmesinin solunda, hap biçiminde, aktif dil vurgulu).
+  `setLang()` anında çevirir ve `/api/ayarlar` ile kalıcı kaydeder;
+  Ayarlar → Genel → Arayüz dili seçimi de artık aynı yoldan kalıcı
+  (önceden yalnızca önizlemeydi, kaydedilmiyordu — düzeltildi).
+- Kök dizine görsel şablonlu **README.md (English)** ve
+  **README.tr.md (Türkçe)** yazıldı: sağ üstte dil bağlantıları,
+  logo, rozetler, hızlı başlangıç, modül tablosu, mimari şeması
+  (mermaid), kurulum ayrıntısı, güvenlik, testler, sorun giderme.
+  GitHub'a **gönderilmedi** (yalnızca hazırlandı).
+- Otomatik kurulum betikleri: `kurulum.py` (çapraz platform çekirdek:
+  Python/Node kontrolü, arama/ortak/mobilerun .venv + requirements,
+  Node modüllerinde npm install, skill-mcp derleme) +
+  `kurulum.sh` (Linux/macOS), `kurulum.bat` + `kurulum.ps1`
+  (Windows). Çapraz-platform başlatıcı: `voltran_baslat.py` +
+  `voltran-baslat.bat` (çekirdek Python modülleri + panel + arama;
+  Linux'ta tam başlatıcı `voltran-calistir.sh` 15 modülün hepsini açar).
+- Platform dürüstlüğü README'de yazılı: Linux tam testli;
+  Windows/macOS çekirdek çalışır, Node tarayıcı modülleri ve telefon
+  kontrolü yol ayarı isteyebilir (Chrome/adb konumu).
+- Test: `panel/test_dil.py` genişletildi (sağ üst TR|EN varlığı, üst
+  barda oluşu, kalıcı kayıt, en->tr geri dönüş) ve geçti; google,
+  oyuncu, telefon testleri de geçti. Panel yeniden başlatıldı
+  (3950 cevap veriyor). `voltran_baslat.py --no-browser` çalışan
+  modülleri tanıyıp ikinci kez açmadan tamamlandı. Tam `kurulum.py`
+  çalıştırılmadı (bağımlılıklar zaten kurulu; betik sözdizimi ve
+  bash -n kontrolü geçti).
+- Sorun/çözüm: MuseLink sandbox'ında panel süreci görünmüyor ve
+  /tmp yazılamıyor; panel yeniden başlatma unsandboxed çalıştırıldı,
+  aktarım dosyaları data/tmp üzerinden base64 parçalarıyla gitti,
+  PYTHONHOME sızıntısı unset edildi.
+- Kalan eksikler: GitHub'a koyma kararı Serdar'da (önce sır taraması +
+  .gitignore kontrolü), gerçek buton şablon kaydı + otonom oyun canlı
+  testi, Google OAuth (acelesi yok), Windows/macOS'ta canlı kurulum testi.

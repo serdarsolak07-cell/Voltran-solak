@@ -1056,6 +1056,11 @@ input[type=range]{accent-color:var(--acc)}
 .newchat:hover{border-color:var(--acc)}
 .sidefoot .btn{width:100%;text-align:left}
 #provider{border-radius:999px;font-weight:600;max-width:46vw}
+.langswitch{display:flex;align-items:center;gap:2px;background:var(--card);border:1px solid var(--bd);border-radius:999px;padding:3px;flex:none}
+.langswitch button{background:transparent;border:0;color:var(--mut);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;font-weight:700;font-size:13px}
+.langswitch button:hover{color:var(--tx)}
+.langswitch button.on{background:var(--acc);color:#fff}
+.langswitch .sep{color:var(--mut);font-size:12px}
 form{position:relative}
 #botmenu.open{display:block}
 .botgrid{display:flex;gap:8px;flex-wrap:wrap;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px}
@@ -1102,6 +1107,7 @@ body.side-closed aside{display:none}
 <header><button class="iconbtn" style="padding:8px 12px" onclick="toggleSide()" title="Geçmiş / menü">☰</button>
 <select id="provider" title="Model / sağlayıcı"></select>
 <span id="activebot" class="badge ok"></span><span id="upcount" class="mut"></span><span id="baglam" class="mut" title="Bağlam doluluğu"></span><span id="modbadge" class="badge"></span><span class="sp"></span>
+<div class="langswitch" id="langswitch" role="group" aria-label="Arayüz dili / Interface language" title="Arayüz dili / Interface language"><button type="button" id="lang-tr" onclick="setLang('tr')">TR</button><span class="sep">|</span><button type="button" id="lang-en" onclick="setLang('en')">EN</button></div>
 <button class="iconbtn" style="padding:8px 12px" onclick="toggleRead()" id="readbtn" title="Sesli okuma">🔇</button>
 </header>
 <div id="chat"></div>
@@ -1438,10 +1444,15 @@ function trText(t){if(!t||A.dil!=='en')return t;
  else for(const [re,en] of I18N_SUB)core=core.replace(re,en);
  return m[1]+core+m[3]}
 const _origText=new WeakMap(),_origAttr=new WeakMap();
+function setLang(d){A.dil=d;const s=$('s-dil');if(s)s.value=d;
+ jpost('/api/ayarlar',{dil:d});applyLang();renderBots();renderChat();loadMods();loadSystems()}
 function applyLang(){document.documentElement.lang=(A.dil==='en'?'en':'tr');
+ const lt=$('lang-tr'),le=$('lang-en');
+ if(lt)lt.classList.toggle('on',A.dil!=='en');
+ if(le)le.classList.toggle('on',A.dil==='en');
  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
  while(n=w.nextNode()){const par=n.parentElement;if(!par)continue;
-  if(par.closest('script,style,code,pre,textarea,.msg,.hist'))continue;
+  if(par.closest('script,style,code,pre,textarea,.msg,.hist,.langswitch'))continue;
   if(!_origText.has(n))_origText.set(n,n.nodeValue);
   else{const o=_origText.get(n);
    if(n.nodeValue!==o&&n.nodeValue!==trText(o))_origText.set(n,n.nodeValue)}
@@ -1838,7 +1849,7 @@ $('inp').addEventListener('keydown',e=>{
 function growInp(){const i=$('inp');i.style.height='auto';i.style.height=Math.max(44,Math.min(window.innerHeight*0.42,i.scrollHeight))+'px'}
 $('inp').addEventListener('input',growInp);
 $('provider').onchange=e=>{A.saglayici=e.target.value;jpost('/api/ayarlar',{saglayici:A.saglayici})};
-$('s-dil').onchange=e=>{A.dil=e.target.value;applyLang();renderBots();renderChat();loadMods();loadSystems()};
+$('s-dil').onchange=e=>setLang(e.target.value);
 $('gorev').onchange=e=>{A.gorev=e.target.value;jpost('/api/ayarlar',{gorev:A.gorev})};
 function exportChats(){const b=new Blob([JSON.stringify(chats,null,2)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='voltran-sohbetler.json';a.click()}

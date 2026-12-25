@@ -26,7 +26,7 @@ Başlat: `bash baslat.sh` · Durdur: `bash durdur.sh` · Python stdlib, bağıml
 Ayarlar `ayarlar.json` (600) içinde saklanır. Host/Origin kontrolü var.
 Chat, model-mcp (3935) üzerinden konuşur; anahtar girilince doğrudan model cevaplar.
 
-- **Dil:** ⚙ Ayarlar → Genel → Arayüz dili Türkçe/English (anlık önizleme).
+- **Dil:** Panel sağ üstünde görünür **TR | EN** düğmeleri (2026-12-25) + ⚙ Ayarlar → Genel → Arayüz dili. Seçim kalıcı kaydedilir (ayarlar.json), aktif dil vurgulanır.
 - **GUI:** masaüstü kısayolu / `gui/` klasörü (otomatik kurulum Win/Linux/Mac).
 
 ## Sohbet silme (2026-12-23)
