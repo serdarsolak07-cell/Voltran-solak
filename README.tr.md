@@ -17,8 +17,8 @@ her biri kendi modülünde, MCP ile birbirine bağlı. Bir parça bozulursa
 geri kalanı çalışmaya devam eder.*
 
 ![Panel](https://img.shields.io/badge/panel-127.0.0.1%3A3950-blue)
-![Modüller](https://img.shields.io/badge/mod%C3%BCl-15-green)
-![Araçlar](https://img.shields.io/badge/beyin%20arac%C4%B1-68-orange)
+![Modüller](https://img.shields.io/badge/mod%C3%BCl-16-green)
+![Araçlar](https://img.shields.io/badge/beyin%20arac%C4%B1-71-orange)
 ![Dil](https://img.shields.io/badge/aray%C3%BCz-TR%20%7C%20EN-purple)
 ![Önce yerel](https://img.shields.io/badge/%C3%B6nce--yerel-evet-success)
 
@@ -51,7 +51,7 @@ Hiçbir şey bir yere yüklenmez. Windows'ta Python kurarken
 https://nodejs.org/ adresinden kur. macOS'ta:
 `brew install python@3.12 node` (veya resmi kurulum dosyaları).
 
-> **Platform dürüstlüğü:** Linux 15 modülün hepsini başlatır.
+> **Platform dürüstlüğü:** Linux 16 modülün hepsini başlatır.
 > Çapraz-platform başlatıcı (`voltran_baslat.py`) Windows/macOS'ta
 > çekirdek Python modüllerini + paneli + aramayı başlatır; Node
 > tarayıcı modülleri ve telefon kontrolü Linux'ta test edilmiştir,
@@ -108,6 +108,7 @@ flowchart LR
     B --> BA[bakim-mcp 3941]
     B --> BR[tarayici-mcp 3942]
     B --> DT[devtools-mcp 3943]
+    B --> HR[headroom-mcp 3944]
 ```
 
 | Modül | Port | Ne yapar |
@@ -127,6 +128,7 @@ flowchart LR
 | **bakim-mcp** | 3941 | Sağlık, etkinlik akışı, rutinler, bağlayıcılar |
 | **tarayici-mcp** | 3942 | Playwright MCP tarayıcı otomasyonu (izole profil) |
 | **devtools-mcp** | 3943 | Chrome DevTools MCP, slim (izole profil) |
+| **headroom-mcp** | 3944 | Headroom token sıkıştırma: araç çıktısı/log/JSON modele gitmeden sıkıştırılır, orijinal hash ile geri çağrılır, istatistik (3 beyin aracı) |
 | **ortak-hafiza** | 3925 | Ortak hafıza kopyası (varsayılan kapalı) |
 
 Bütün portlar yalnızca **127.0.0.1**'e bağlıdır. Varsayılan olarak

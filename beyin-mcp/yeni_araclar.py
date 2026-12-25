@@ -36,6 +36,7 @@ MODUL_LISTESI = [
     ("bakim-mcp", "Bakim / Saglik", 3941, None, "Saglik, etkinlik, rutin, baglayici"),
     ("tarayici-mcp", "Tarayici / Playwright", 3942, None, "Playwright MCP web otomasyonu"),
     ("devtools-mcp", "DevTools / Chrome", 3943, None, "Chrome DevTools MCP slim (3 arac)"),
+    ("headroom-mcp", "Headroom / Sikistirma", 3944, None, "Token sikistirma (3 arac)"),
     ("ortak-hafiza", "Ortak Hafiza (asil)", 8795, None, "Orijinal Ortak Hafiza"),
 ]
 

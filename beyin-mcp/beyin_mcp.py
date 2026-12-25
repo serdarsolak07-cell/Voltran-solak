@@ -87,6 +87,7 @@ MODULLER = {  # ad -> (mcp portu, config klasoru or None)
     "arama": (3938, None), "talimat": (3939, None),
     "mobil": (3940, None), "bakim": (3941, None),
     "tarayici": (3942, None), "devtools": (3943, None),
+    "headroom": (3944, None),
 }
 
 def modul_token(klasor):
@@ -100,7 +101,7 @@ def modul_token(klasor):
     except Exception:
         return ""
 
-OTURUMLU_MODULLER = {"tarayici", "devtools"}  # initialize + Mcp-Session-Id ister
+OTURUMLU_MODULLER = {"tarayici", "devtools", "headroom"}  # initialize + Mcp-Session-Id ister
 _MCP_OTURUM = {}
 
 def _mcp_istek(port, payload, token="", oturum_id="", timeout=120):
@@ -227,7 +228,10 @@ ARACLAR = {
  "dt_ac": ("devtools", "navigate", "Chrome DevTools MCP slim (devtools-mcp 3943) ile adres acar (hata ayiklama oturumu). Odeme/magaza/banka sert engelli", S({"url": STR}, ["url"]), False, False),
  "dt_js": ("devtools", "evaluate", "Chrome DevTools slim: acik sayfada JavaScript calistirir (konsol/hata ayiklama). Onayli modda onay ister", S({"script": STR}, ["script"]), True, False),
  "dt_goruntu": ("devtools", "screenshot", "Chrome DevTools slim: ekran goruntusu alir (filePath verilirse dosyaya yazar)", S({"filePath": STR}), False, False),
- "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3943, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
+ "sikistir": ("headroom", "headroom_compress", "Headroom (3944): uzun arac ciktisi/log/JSON metnini modele gondermeden once sikistirir, token tasarrufu saglar; orijinal yerelde saklanir, hash ile geri cagrilir", S({"content": STR}, ["content"]), False, False),
+ "sikistir_geri": ("headroom", "headroom_retrieve", "Headroom: sikistirirken verilen hash ile orijinal icerigi geri getirir", S({"hash": STR}, ["hash"]), False, False),
+ "sikistir_istatistik": ("headroom", "headroom_stats", "Headroom sikistirma istatistikleri: toplam cagri ve token tasarrufu", S({}), False, False),
+ "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3944, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
  "katalog_kur": ("ic", "katalog_kur", "skill/plugin/tools/web katalogundaki bir ogeyi proje klasorune (/media/s/PROJELER/<hedef>) guvenle kurar/kopyalar (tur: skill|plugin|tools|web)", S({"tur": STR, "ad": STR, "hedef": STR, "uzerine_yaz": BOOL}, ["tur", "ad", "hedef"]), True, False),
  "web_sayfa_oku": ("ic", "web_sayfa_oku", "Genel internetteki bir http(s) sayfasini headless tarayiciyla (JS renderli) okur; baslik, temiz metin ve ana baglantilari dondurur (ic ag/yerel adresler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),
  "tarayici_ac": ("ic", "tarayici_ac", "Kalici etkileşimli tarayıcı oturumunda genel http(s) adresi açar; başlık, temiz metin ve numaralı tıklanabilir öğeleri döner (SSRF ve finansal/ücretli siteler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),

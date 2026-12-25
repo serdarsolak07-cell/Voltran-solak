@@ -17,8 +17,8 @@ each in its own module, joined through MCP. If one part breaks,
 the rest keeps working.*
 
 ![Panel](https://img.shields.io/badge/panel-127.0.0.1%3A3950-blue)
-![Modules](https://img.shields.io/badge/modules-15-green)
-![Tools](https://img.shields.io/badge/brain%20tools-68-orange)
+![Modules](https://img.shields.io/badge/modules-16-green)
+![Tools](https://img.shields.io/badge/brain%20tools-71-orange)
 ![Language](https://img.shields.io/badge/interface-TR%20%7C%20EN-purple)
 ![Local first](https://img.shields.io/badge/local--first-yes-success)
 
@@ -51,7 +51,7 @@ virtual environments, installs Node packages and builds
 Node.js 22+ from https://nodejs.org/. On macOS:
 `brew install python@3.12 node` (or the official installers).
 
-> **Platform honesty:** Linux starts all 15 modules. The
+> **Platform honesty:** Linux starts all 16 modules. The
 > cross-platform launcher (`voltran_baslat.py`) starts the core
 > Python modules + panel + search on Windows/macOS; the Node
 > browser modules and phone control are Linux-tested and may need
@@ -108,6 +108,7 @@ flowchart LR
     B --> BA[bakim-mcp 3941]
     B --> BR[tarayici-mcp 3942]
     B --> DT[devtools-mcp 3943]
+    B --> HR[headroom-mcp 3944]
 ```
 
 | Module | Port | What it does |
@@ -127,6 +128,7 @@ flowchart LR
 | **bakim-mcp** | 3941 | Health, activity stream, routines, connectors |
 | **tarayici-mcp** | 3942 | Playwright MCP browser automation (isolated profile) |
 | **devtools-mcp** | 3943 | Chrome DevTools MCP, slim (isolated profile) |
+| **headroom-mcp** | 3944 | Headroom token compression: compress tool output/logs/JSON before sending to the model, retrieve originals by hash, stats (3 brain tools) |
 | **ortak-hafiza** | 3925 | Shared-memory copy (kept off by default) |
 
 All ports bind to **127.0.0.1 only**. Nothing is exposed to the
