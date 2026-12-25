@@ -6,9 +6,9 @@
 
 <div align="center">
 
-<img src="gui/logo.svg" alt="Voltran Solak logo" width="120">
+<img src="gui/logo.svg" alt="Voltran Solak logo" width="160">
 
-# ⚡ Voltran Solak
+# Voltran Solak
 
 ### A modular, local-first AI agent system — one panel, many MCP modules
 

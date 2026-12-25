@@ -6,9 +6,9 @@
 
 <div align="center">
 
-<img src="gui/logo.svg" alt="Voltran Solak logosu" width="120">
+<img src="gui/logo.svg" alt="Voltran Solak logosu" width="160">
 
-# ⚡ Voltran Solak
+# Voltran Solak
 
 ### Modüler, önce-yerel bir yapay zekâ ajan sistemi — tek panel, çok MCP modülü
 
@@ -259,7 +259,7 @@ bağlantısı isteğe bağlıdır, belirteç eklemeden kapalıdır.
 
 <div align="center">
 
-**Voltran Solak** — parça parça yapıldı, MCP ile birleştirildi ⚡
+**Voltran Solak** — parça parça yapıldı, MCP ile birleştirildi
 
 [🇬🇧 English README](README.md)
 
