@@ -1,0 +1,14 @@
+{
+  "web": {
+    "host": "127.0.0.1",
+    "port": 3921
+  },
+  "skills": {
+    "extraDirs": [],
+    "noDefaultDirs": false,
+    "noBuiltins": false,
+    "projectDirs": false,
+    "recursive": false,
+    "compact": false
+  }
+}

@@ -1,0 +1,2 @@
+# Bağımlılık yok: sadece Python 3 standart kütüphanesi (sqlite3, http.server).
+# Windows/Ubuntu: python3 (Windows: py) yeterli, venv gerekmez.

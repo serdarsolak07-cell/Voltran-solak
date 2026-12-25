@@ -1,0 +1,6 @@
+# Sablon tanima (ortak/sablon_tanima.py) bagimliliklari
+# Kurulum: uv venv ortak/.venv --python 3.12 && uv pip install --python ortak/.venv/bin/python -r ortak/requirements.txt
+# Ayni paketler mobilerun/.venv icine de kurulur (otonom oyun dongusu).
+opencv-python-headless>=5.0
+numpy>=2.0
+Pillow>=10.0
