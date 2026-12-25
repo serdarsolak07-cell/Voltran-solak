@@ -87,7 +87,7 @@ MODULLER = {  # ad -> (mcp portu, config klasoru or None)
     "arama": (3938, None), "talimat": (3939, None),
     "mobil": (3940, None), "bakim": (3941, None),
     "tarayici": (3942, None), "devtools": (3943, None),
-    "headroom": (3944, None),
+    "headroom": (3944, None), "parcalayici": (3945, None),
 }
 
 def modul_token(klasor):
@@ -231,7 +231,14 @@ ARACLAR = {
  "sikistir": ("headroom", "headroom_compress", "Headroom (3944): uzun arac ciktisi/log/JSON metnini modele gondermeden once sikistirir, token tasarrufu saglar; orijinal yerelde saklanir, hash ile geri cagrilir", S({"content": STR}, ["content"]), False, False),
  "sikistir_geri": ("headroom", "headroom_retrieve", "Headroom: sikistirirken verilen hash ile orijinal icerigi geri getirir", S({"hash": STR}, ["hash"]), False, False),
  "sikistir_istatistik": ("headroom", "headroom_stats", "Headroom sikistirma istatistikleri: toplam cagri ve token tasarrufu", S({}), False, False),
- "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3944, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
+ "parcala_analiz": ("parcalayici", "parcalayici_analiz", "Parcalayici+REA (3945): program klasorunu veya tek dosyayi (exe/dll/elf/apk/arsiv/pdf/db/wasm...) calistirmadan parcalar, onemli parcalari raporlar; rapor yolu doner. model_kullan=false kural tabanli, rea_kullan=false REA'siz", S({"yol": STR, "model_kullan": BOOL, "rea_kullan": BOOL, "rea_derin": BOOL}, ["yol"]), False, False),
+ "parcala_cikar": ("parcalayici", "parcalayici_cikar", "Parcalayici: rapordaki secili parcalari bagimliliklariyla ayri klasore cikarir; onay=true sarttir, sadece kullanici onayiyla", S({"rapor": STR, "onay": BOOL, "parca_idler": {"type": "array", "items": STR}}, ["rapor", "onay"]), True, False),
+ "parcala_hafiza": ("parcalayici", "parcalayici_hafiza", "Parcalayici rapor ozetini Ortak Hafiza'ya yazar", S({"rapor": STR}, ["rapor"]), True, False),
+ "parcala_raporlar": ("parcalayici", "parcalayici_raporlar", "Parcalayici son analiz raporlarini listeler", S({"adet": INT}), False, False),
+ "parcala_rea_durum": ("parcalayici", "parcalayici_rea_durum", "REA (Reverse Engineer Anything) MCP durumu: kurulu mu, surum, arac sayisi", S({"arac_sayisi": BOOL}), False, False),
+ "parcala_rea": ("parcalayici", "parcalayici_rea", "REA MCP okuma araci cagirir (allowlist inspect_*); dosya calistirilmaz", S({"arac": STR, "argumanlar": {"type": "object"}}, ["arac"]), False, False),
+ "parcala_saglik": ("parcalayici", "parcalayici_saglik", "Parcalayici, yerel ses ve REA durumu", S({}), False, False),
+ "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3945, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
  "katalog_kur": ("ic", "katalog_kur", "skill/plugin/tools/web katalogundaki bir ogeyi proje klasorune (/media/s/PROJELER/<hedef>) guvenle kurar/kopyalar (tur: skill|plugin|tools|web)", S({"tur": STR, "ad": STR, "hedef": STR, "uzerine_yaz": BOOL}, ["tur", "ad", "hedef"]), True, False),
  "web_sayfa_oku": ("ic", "web_sayfa_oku", "Genel internetteki bir http(s) sayfasini headless tarayiciyla (JS renderli) okur; baslik, temiz metin ve ana baglantilari dondurur (ic ag/yerel adresler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),
  "tarayici_ac": ("ic", "tarayici_ac", "Kalici etkileşimli tarayıcı oturumunda genel http(s) adresi açar; başlık, temiz metin ve numaralı tıklanabilir öğeleri döner (SSRF ve finansal/ücretli siteler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),

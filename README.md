@@ -17,15 +17,15 @@ each in its own module, joined through MCP. If one part breaks,
 the rest keeps working.*
 
 ![Panel](https://img.shields.io/badge/panel-127.0.0.1%3A3950-blue)
-![Modules](https://img.shields.io/badge/modules-16-green)
-![Tools](https://img.shields.io/badge/brain%20tools-71-orange)
+![Modules](https://img.shields.io/badge/modules-17-green)
+![Tools](https://img.shields.io/badge/brain%20tools-78-orange)
 ![Language](https://img.shields.io/badge/interface-TR%20%7C%20EN-purple)
 ![Local first](https://img.shields.io/badge/local--first-yes-success)
 
 </div>
 
 
-**Keywords:** AI agent, local AI assistant, MCP, Model Context Protocol, multi-agent orchestrator, self-hosted AI, Ollama, LM Studio, local LLM, AI automation, browser automation, phone control, voice assistant, Turkish AI assistant
+**Keywords:** AI agent, local AI assistant, MCP, Model Context Protocol, multi-agent orchestrator, self-hosted AI, Ollama, LM Studio, local LLM, AI automation, browser automation, phone control, voice assistant, Turkish AI assistant, reverse engineering, binary analysis, file dissector
 
 ---
 
@@ -51,7 +51,7 @@ virtual environments, installs Node packages and builds
 Node.js 22+ from https://nodejs.org/. On macOS:
 `brew install python@3.12 node` (or the official installers).
 
-> **Platform honesty:** Linux starts all 16 modules. The
+> **Platform honesty:** Linux starts all 17 modules. The
 > cross-platform launcher (`voltran_baslat.py`) starts the core
 > Python modules + panel + search on Windows/macOS; the Node
 > browser modules and phone control are Linux-tested and may need
@@ -109,6 +109,7 @@ flowchart LR
     B --> BR[tarayici-mcp 3942]
     B --> DT[devtools-mcp 3943]
     B --> HR[headroom-mcp 3944]
+    B --> PA[parcalayici-mcp 3945]
 ```
 
 | Module | Port | What it does |
@@ -129,6 +130,7 @@ flowchart LR
 | **tarayici-mcp** | 3942 | Playwright MCP browser automation (isolated profile) |
 | **devtools-mcp** | 3943 | Chrome DevTools MCP, slim (isolated profile) |
 | **headroom-mcp** | 3944 | Headroom token compression: compress tool output/logs/JSON before sending to the model, retrieve originals by hash, stats (3 brain tools) |
+| **parcalayici-mcp** | 3945 | Universal file/program dissector (Parçalayıcı + REA): analyse a folder or a single file (exe/dll/ELF/APK/archive/PDF/SQLite/wasm…) **without running it**, report the important parts, extract selected parts with approval; optional REA (Reverse Engineer Anything) MCP deep inspection (7 brain tools) |
 | **ortak-hafiza** | 3925 | Shared-memory copy (kept off by default) |
 
 All ports bind to **127.0.0.1 only**. Nothing is exposed to the
@@ -142,6 +144,11 @@ internet by default.
   approval; the watcher module reviews work independently.
 - **Parallel tools:** independent read/search calls run in
   parallel (up to 4); writes always run one at a time.
+- 🔬 **Dissector (Parçalayıcı + REA):** point it at a program folder or a
+  single file (exe/dll/ELF/APK/archive/PDF/SQLite/wasm…) and it reports
+  the important parts **without running the file**; selected parts are
+  extracted only with your approval. Optional REA MCP integration adds
+  deep static inspection.
 - 🧠 **Shared memory (Ortak Hafıza):** agents read/write a common
   memory; relevant memories are pulled in at the start of a turn.
 - 🎤 **Voice:** browser speech or local Whisper STT + Piper/XTTS TTS.

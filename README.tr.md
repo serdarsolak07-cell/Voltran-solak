@@ -17,15 +17,15 @@ her biri kendi modülünde, MCP ile birbirine bağlı. Bir parça bozulursa
 geri kalanı çalışmaya devam eder.*
 
 ![Panel](https://img.shields.io/badge/panel-127.0.0.1%3A3950-blue)
-![Modüller](https://img.shields.io/badge/mod%C3%BCl-16-green)
-![Araçlar](https://img.shields.io/badge/beyin%20arac%C4%B1-71-orange)
+![Modüller](https://img.shields.io/badge/mod%C3%BCl-17-green)
+![Araçlar](https://img.shields.io/badge/beyin%20arac%C4%B1-78-orange)
 ![Dil](https://img.shields.io/badge/aray%C3%BCz-TR%20%7C%20EN-purple)
 ![Önce yerel](https://img.shields.io/badge/%C3%B6nce--yerel-evet-success)
 
 </div>
 
 
-**Anahtar kelimeler:** yapay zeka ajanı, yerel yapay zeka asistanı, MCP, Model Context Protocol, çok ajanlı sistem, kendi bilgisayarında AI, Ollama, LM Studio, yerel LLM, yapay zeka otomasyonu, tarayıcı otomasyonu, telefon kontrolü, sesli asistan, Türkçe yapay zeka asistanı
+**Anahtar kelimeler:** yapay zeka ajanı, yerel yapay zeka asistanı, MCP, Model Context Protocol, çok ajanlı sistem, kendi bilgisayarında AI, Ollama, LM Studio, yerel LLM, yapay zeka otomasyonu, tarayıcı otomasyonu, telefon kontrolü, sesli asistan, Türkçe yapay zeka asistanı, tersine mühendislik, binary analiz, dosya parçalayıcı
 
 ---
 
@@ -51,7 +51,7 @@ Hiçbir şey bir yere yüklenmez. Windows'ta Python kurarken
 https://nodejs.org/ adresinden kur. macOS'ta:
 `brew install python@3.12 node` (veya resmi kurulum dosyaları).
 
-> **Platform dürüstlüğü:** Linux 16 modülün hepsini başlatır.
+> **Platform dürüstlüğü:** Linux 17 modülün hepsini başlatır.
 > Çapraz-platform başlatıcı (`voltran_baslat.py`) Windows/macOS'ta
 > çekirdek Python modüllerini + paneli + aramayı başlatır; Node
 > tarayıcı modülleri ve telefon kontrolü Linux'ta test edilmiştir,
@@ -109,6 +109,7 @@ flowchart LR
     B --> BR[tarayici-mcp 3942]
     B --> DT[devtools-mcp 3943]
     B --> HR[headroom-mcp 3944]
+    B --> PA[parcalayici-mcp 3945]
 ```
 
 | Modül | Port | Ne yapar |
@@ -129,6 +130,7 @@ flowchart LR
 | **tarayici-mcp** | 3942 | Playwright MCP tarayıcı otomasyonu (izole profil) |
 | **devtools-mcp** | 3943 | Chrome DevTools MCP, slim (izole profil) |
 | **headroom-mcp** | 3944 | Headroom token sıkıştırma: araç çıktısı/log/JSON modele gitmeden sıkıştırılır, orijinal hash ile geri çağrılır, istatistik (3 beyin aracı) |
+| **parcalayici-mcp** | 3945 | Evrensel dosya/program parçalayıcı (Parçalayıcı + REA): klasörü veya tek dosyayı (exe/dll/ELF/APK/arşiv/PDF/SQLite/wasm…) **çalıştırmadan** parçalar, önemli parçaları raporlar, seçilenleri onayla çıkarır; isteğe bağlı REA (Reverse Engineer Anything) MCP derin incelemesi (7 beyin aracı) |
 | **ortak-hafiza** | 3925 | Ortak hafıza kopyası (varsayılan kapalı) |
 
 Bütün portlar yalnızca **127.0.0.1**'e bağlıdır. Varsayılan olarak
@@ -142,6 +144,10 @@ hiçbir şey internete açılmaz.
   gözcü modülü işi bağımsız inceler.
 - **Paralel araçlar:** bağımsız okuma/arama çağrıları paralel
   çalışır (en fazla 4); yazmalar her zaman tek tek yapılır.
+- 🔬 **Parçalayıcı + REA:** bir program klasörünü veya tek dosyayı
+  (exe/dll/ELF/APK/arşiv/PDF/SQLite/wasm…) **çalıştırmadan** parçalar,
+  önemli parçaları raporlar; seçilen parçalar yalnızca onayınla çıkarılır.
+  İsteğe bağlı REA MCP bağlantısı derin statik inceleme ekler.
 - 🧠 **Ortak Hafıza:** ajanlar ortak hafızayı okur/yazar; ilgili
   kayıtlar her turun başında otomatik çekilir.
 - 🎤 **Ses:** tarayıcı konuşması veya yerel Whisper STT +
