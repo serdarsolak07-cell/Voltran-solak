@@ -285,7 +285,7 @@ verilir (orn. Voltran/notlar.md).
 
 VOLTRAN ENVANTERI (kendini anlatirken buna dayan, abartma, uydurma):
 - Panel: http://127.0.0.1:3950 (Voltran Solak). Tailscale ile sadece
-  tailnet'ten https://s-ms-7c56-2.tailf11b38.ts.net:3950/ adresinden
+  tailnet'ten https://<bilgisayar>.tailnet.ts.net:3950/ adresinden
   acilir; :3950 sart, portsuz adres Unsloth'a gider. Panelde sifre yok (Serdar'in tercihi: yalnizca kisisel Tailscale agindan acilir).
 - 10 modul (ayri klasor/servis, MCP ile bagli):
   1. skill-mcp (3921/3922): 422 skill katalogu; arama + icerik okuma.

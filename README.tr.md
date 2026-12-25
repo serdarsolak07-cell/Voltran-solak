@@ -6,7 +6,7 @@
 
 <div align="center">
 
-<img src="gui/logo.png" alt="Voltran Solak logosu" width="120">
+<img src="gui/logo.svg" alt="Voltran Solak logosu" width="120">
 
 # ⚡ Voltran Solak
 

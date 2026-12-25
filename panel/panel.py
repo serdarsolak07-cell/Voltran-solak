@@ -2245,12 +2245,15 @@ class H(BaseHTTPRequestHandler):
             pass
 
     def _guard(self):
-        host = self.headers.get("Host", "")
-        if host.split(":")[0] not in ("127.0.0.1", "localhost", "s-ms-7c56-2.tailf11b38.ts.net"):
+        host = self.headers.get("Host", "").split(":")[0]
+        if host not in ("127.0.0.1", "localhost") and not host.endswith(".ts.net"):
             self._send(403, {"error": "forbidden host"}); return False
         origin = self.headers.get("Origin")
-        if origin and not origin.startswith(("http://127.0.0.1", "http://localhost", "https://s-ms-7c56-2.tailf11b38.ts.net")):
-            self._send(403, {"error": "forbidden origin"}); return False
+        if origin:
+            from urllib.parse import urlparse
+            oh = urlparse(origin).hostname or ""
+            if oh not in ("127.0.0.1", "localhost") and not oh.endswith(".ts.net"):
+                self._send(403, {"error": "forbidden origin"}); return False
         return True
 
     def _send(self, code, body, ctype="application/json; charset=utf-8"):
@@ -2282,7 +2285,13 @@ class H(BaseHTTPRequestHandler):
             try:
                 self._send(200, (VOLTRAN / "gui" / "logo.png").read_bytes(), "image/png")
             except OSError:
-                self._send(404, {"error": "logo yok"})
+                try:
+                    import base64 as _b64, sys as _sys
+                    _sys.path.insert(0, str(VOLTRAN / "gui"))
+                    from logo_data import LOGO_PNG_B64
+                    self._send(200, _b64.b64decode(LOGO_PNG_B64), "image/png")
+                except Exception:
+                    self._send(404, {"error": "logo yok"})
         elif p in ("/api/saglik", "/api/etkinlik"):
             try:
                 _u = "http://127.0.0.1:3941" + p

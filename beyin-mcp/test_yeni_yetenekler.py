@@ -99,7 +99,7 @@ class YeniYetenekTest(unittest.TestCase):
             "http://192.168.1.99/",
             "http://169.254.169.254/latest/meta-data/",
             "http://[::1]/",
-            "https://s-ms-7c56-2.tailf11b38.ts.net:3950/",
+            "https://<bilgisayar>.tailnet.ts.net:3950/",
             "javascript:alert(1)",
         ]
         for u in yasaklilar:

@@ -48,3 +48,13 @@ data/tmp/
 mobilerun/sablonlar/*.png
 tarayici-mcp/cikti/
 panel/kullanici-sistemleri.json
+mobilerun/gecici/
+downloads/
+trainings/
+ADRESLER.txt
+notlar.md
+islem_ozeti_*.md
+gelistirme_eksikler.txt
+gui/logo.png
+gui/logo.ico
+gui/logo.icns

@@ -47,7 +47,21 @@ def make_venv(rel, requirements=None, extra_pip=None):
     ok(f"{rel}/.venv hazir")
     return True
 
+def logo_uret():
+    png = ROOT / "gui" / "logo.png"
+    if png.exists():
+        return
+    try:
+        import base64
+        sys.path.insert(0, str(ROOT / "gui"))
+        from logo_data import LOGO_PNG_B64
+        png.write_bytes(base64.b64decode(LOGO_PNG_B64))
+        ok("gui/logo.png uretildi")
+    except Exception as e:
+        warn(f"logo uretilemedi: {e}")
+
 def main():
+    logo_uret()
     print("=" * 56)
     print("  Voltran Solak - otomatik kurulum / automatic install")
     print(f"  Sistem: {platform.system()} {platform.machine()}  Python {platform.python_version()}")

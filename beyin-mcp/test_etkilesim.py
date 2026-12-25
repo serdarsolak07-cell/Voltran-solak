@@ -32,7 +32,7 @@ print("OK 1: ARACLAR ve SISTEM kayitlari")
 for kotu_url in (
     "http://127.0.0.1:3950",
     "http://localhost:8795",
-    "https://s-ms-7c56-2.tailf11b38.ts.net:3950/",
+    "https://<bilgisayar>.tailnet.ts.net:3950/",
     "file:///etc/passwd",
     "http://192.168.1.1/",
 ):
