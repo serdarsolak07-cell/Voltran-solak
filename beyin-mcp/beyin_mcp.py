@@ -87,6 +87,7 @@ MODULLER = {  # ad -> (mcp portu, config klasoru or None)
     "arama": (3938, None), "talimat": (3939, None),
     "mobil": (3940, None), "bakim": (3941, None),
     "tarayici": (3942, None), "devtools": (3943, None),
+    "headroom": (3944, None), "parcalayici": (3945, None), "film": (3946, None),
 }
 
 def modul_token(klasor):
@@ -100,7 +101,7 @@ def modul_token(klasor):
     except Exception:
         return ""
 
-OTURUMLU_MODULLER = {"tarayici", "devtools"}  # initialize + Mcp-Session-Id ister
+OTURUMLU_MODULLER = {"tarayici", "devtools", "headroom", "film"}  # initialize + Mcp-Session-Id ister
 _MCP_OTURUM = {}
 
 def _mcp_istek(port, payload, token="", oturum_id="", timeout=120):
@@ -227,7 +228,29 @@ ARACLAR = {
  "dt_ac": ("devtools", "navigate", "Chrome DevTools MCP slim (devtools-mcp 3943) ile adres acar (hata ayiklama oturumu). Odeme/magaza/banka sert engelli", S({"url": STR}, ["url"]), False, False),
  "dt_js": ("devtools", "evaluate", "Chrome DevTools slim: acik sayfada JavaScript calistirir (konsol/hata ayiklama). Onayli modda onay ister", S({"script": STR}, ["script"]), True, False),
  "dt_goruntu": ("devtools", "screenshot", "Chrome DevTools slim: ekran goruntusu alir (filePath verilirse dosyaya yazar)", S({"filePath": STR}), False, False),
- "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3943, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
+ "sikistir": ("headroom", "headroom_compress", "Headroom (3944): uzun arac ciktisi/log/JSON metnini modele gondermeden once sikistirir, token tasarrufu saglar; orijinal yerelde saklanir, hash ile geri cagrilir", S({"content": STR}, ["content"]), False, False),
+ "sikistir_geri": ("headroom", "headroom_retrieve", "Headroom: sikistirirken verilen hash ile orijinal icerigi geri getirir", S({"hash": STR}, ["hash"]), False, False),
+ "sikistir_istatistik": ("headroom", "headroom_stats", "Headroom sikistirma istatistikleri: toplam cagri ve token tasarrufu", S({}), False, False),
+ "parcala_analiz": ("parcalayici", "parcalayici_analiz", "Parcalayici+REA (3945): program klasorunu veya tek dosyayi (exe/dll/elf/apk/arsiv/pdf/db/wasm...) calistirmadan parcalar, onemli parcalari raporlar; rapor yolu doner. model_kullan=false kural tabanli, rea_kullan=false REA'siz", S({"yol": STR, "model_kullan": BOOL, "rea_kullan": BOOL, "rea_derin": BOOL, "usb_kullan": BOOL}, ["yol"]), False, False),
+ "parcala_cikar": ("parcalayici", "parcalayici_cikar", "Parcalayici: rapordaki secili parcalari bagimliliklariyla ayri klasore cikarir; onay=true sarttir, sadece Serdar onayiyla", S({"rapor": STR, "onay": BOOL, "parca_idler": {"type": "array", "items": STR}}, ["rapor", "onay"]), True, False),
+ "parcala_hafiza": ("parcalayici", "parcalayici_hafiza", "Parcalayici rapor ozetini Ortak Hafiza'ya yazar", S({"rapor": STR}, ["rapor"]), True, False),
+ "parcala_raporlar": ("parcalayici", "parcalayici_raporlar", "Parcalayici son analiz raporlarini listeler", S({"adet": INT}), False, False),
+ "parcala_rea_durum": ("parcalayici", "parcalayici_rea_durum", "REA (Reverse Engineer Anything) MCP durumu: kurulu mu, surum, arac sayisi", S({"arac_sayisi": BOOL}), False, False),
+ "parcala_rea": ("parcalayici", "parcalayici_rea", "REA MCP okuma araci cagirir (allowlist inspect_*); dosya calistirilmaz", S({"arac": STR, "argumanlar": {"type": "object"}}, ["arac"]), False, False),
+ "parcala_usb_durum": ("parcalayici", "parcalayici_usb_durum", "usb-rea MCP durumu: kurulu mu, surum, arac sayisi", S({"arac_sayisi": BOOL}), False, False),
+ "parcala_usb": ("parcalayici", "parcalayici_usb", "usb-rea MCP okuma/uretim araci (allowlist diff_actions/report/scaffold_driver/wireshark_dissector/hid_descriptor/lookup_device); USB yakalama dosyasindan (pcap/pcapng) protokol+pyusb surucusu cikarir, donanima paket gondermez", S({"arac": STR, "argumanlar": {"type": "object"}}, ["arac"]), False, False),
+ "parcala_saglik": ("parcalayici", "parcalayici_saglik", "Parcalayici, yerel ses, REA ve usb-rea durumu", S({}), False, False),
+ "film_ara": ("film", "film_ara", "Film MCP (3946): kayitli sitelerde film/icerik ara, sonuclari numarali listele", S({"query": STR, "sorgu": STR, "sites": {"type": "array", "items": STR}, "siteler": {"type": "array", "items": STR}, "limit_per_site": INT}, []), False, False),
+ "film_siteler": ("film", "siteleri_listele", "Film MCP: kayitli arama sitelerini listele", S({"enabled_only": BOOL}), False, False),
+ "film_site_ekle": ("film", "site_ekle", "Film MCP: yeni arama sitesi ekle; onayli", S({"name": STR, "url": STR, "search_template": STR, "notes": STR}, ["name", "url"]), True, False),
+ "film_site_guncelle": ("film", "site_guncelle", "Film MCP: kayitli siteyi guncelle; onayli", S({"site": STR, "name": STR, "url": STR, "search_template": STR, "notes": STR, "enabled": BOOL}, ["site"]), True, False),
+ "film_site_sil": ("film", "site_sil", "Film MCP: kayitli siteyi sil; onayli", S({"site": STR}, ["site"]), True, True),
+ "film_site_test": ("film", "site_test", "Film MCP: sitede deneme aramasiyla test et", S({"site": STR, "query": STR, "sorgu": STR}, ["site"]), False, False),
+ "film_arama_adresi": ("film", "arama_adresi_bul", "Film MCP: sitenin arama adresi sablonunu bulup kaydet", S({"site": STR}, ["site"]), False, False),
+ "film_son_arama": ("film", "son_aramayi_goster", "Film MCP: son aramanin sonuclarini goster", S({}), False, False),
+ "film_link_ac": ("film", "link_ac", "Film MCP: numarali sonucu veya adresi tarayicida ac; onayli", S({"hedef": STR}, ["hedef"]), True, False),
+ "film_durum": ("film", "sistem_durumu", "Film MCP durumu: site sayisi ve son arama", S({}), False, False),
+ "modul_durumu": ("ic", "modul_durumu", "Tum Voltran modullerinin (3921-3946, panel 3950, Ortak Hafiza 8795) ve model-mcp bulut/yerel saglayicilarinin canli durumunu tek seferde sorgular", S({}), False, False),
  "katalog_kur": ("ic", "katalog_kur", "skill/plugin/tools/web katalogundaki bir ogeyi proje klasorune (/media/s/PROJELER/<hedef>) guvenle kurar/kopyalar (tur: skill|plugin|tools|web)", S({"tur": STR, "ad": STR, "hedef": STR, "uzerine_yaz": BOOL}, ["tur", "ad", "hedef"]), True, False),
  "web_sayfa_oku": ("ic", "web_sayfa_oku", "Genel internetteki bir http(s) sayfasini headless tarayiciyla (JS renderli) okur; baslik, temiz metin ve ana baglantilari dondurur (ic ag/yerel adresler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),
  "tarayici_ac": ("ic", "tarayici_ac", "Kalici etkileşimli tarayıcı oturumunda genel http(s) adresi açar; başlık, temiz metin ve numaralı tıklanabilir öğeleri döner (SSRF ve finansal/ücretli siteler engellidir)", S({"url": STR, "bekle_ms": INT}, ["url"]), False, False),
@@ -331,6 +354,9 @@ VOLTRAN ENVANTERI (kendini anlatirken buna dayan, abartma, uydurma):
   13. devtools-mcp (3943): Chrome DevTools MCP (Google, resmi) SLIM modu,
      yalniz 3 arac: dt_ac, dt_js (JS calistirma, onayli), dt_goruntu.
      Hata ayiklama/konsol islerinde kullan.
+  14. headroom-mcp (3944): token sikistirma (sikistir* araclari).
+  15. parcalayici-mcp (3945): evrensel parcalayici + REA + usb-rea (parcala_* araclari).
+  16. film-mcp (3946): kayitli sitelerde film/icerik arama, web+MCP ayni port (film_* araclari).
 - Ortak Hafiza: orijinal 8795'e baglisin (arama + onaysiz yazma, dersler).
   Voltran kopyasi 3925 kapali; iki hafizaya birden yazilmaz.
 - SUREKLI RAG KURALI: Her tur basinda Ortak Hafiza (8795) kullanici mesajina
@@ -347,10 +373,11 @@ VOLTRAN ENVANTERI (kendini anlatirken buna dayan, abartma, uydurma):
   modda onay sorulmaz ama gozcu kontrolu + adim siniri kalir; silme gibi
   geri donusuz islerde otomatikte bile yine sorulur.
 - Hazir sistemler panelden gorulur/baslatilir: Spring (3000), Freefall
-  (8866), Parcalayici (8799), Ortak Hafiza (8795), Castcut (47832),
+  (8866), Parcalayici (3945), Film MCP (3946), Ortak Hafiza (8795), Castcut (47832),
   Turkce Ses (8895/8896), Unsloth (8888), Ollama (11434), goose,
   ThinkRail, Yatirim, Fransa Gizlilik, DeepSeek Harness, Capy.
 - Botlar: Voltran, Kodcu, Gozcu, Webci, Hafiza, Arastirmaci, Sesli Gorev.
+- VARSAYILAN PROJE KLASORU: Serdar yol gostermezse yeni projeleri Voltran klasorunun icindeki projeler/ altina yap (tam yol /media/s/PROJELER/Voltran/projeler/<proje-adi>); kod araclarinda yollar Voltran/projeler/<proje-adi>/ ile baslasin. Serdar acikca baska yer soylerse orayi kullan. Var olan projelerde calisirken o projenin kendi klasorunu kullan, tasima.
 - Mikrofon: 3 dakika acik kalir, tekrar basinca metne eklenir (silmez);
   sesli gorev butonu konus-gonder-oku yapar.
 - Baglam gostergesi yuzde olarak gorunur; %80 dolunca eski konusma
@@ -361,7 +388,7 @@ VOLTRAN ENVANTERI (kendini anlatirken buna dayan, abartma, uydurma):
   Devam et ile surdurulur. Is bitmeden durursan sistem seni otomatik
   devam ettirir (en cok 5 kez); numarali is listesi gercek dosyalarla
   dogrulanmadan "bitti" sayilmaz. Ayni hata 3 kez olursa durulur.
-- CANLI DURUM: modul_durumu araciyla tum Voltran modullerinin (3921-3939,
+- CANLI DURUM: modul_durumu araciyla tum Voltran modullerinin (3921-3946,
   panel 3950, Ortak Hafiza 8795) ve model-mcp saglayicilarinin canli
   acik/kapali durumunu tek komutla sorgulayabilirsin.
 - KATALOG KURULUMU: skill/plugin/tools/web kataloglarindan arama ve okuma
@@ -1090,6 +1117,15 @@ def arac_calistir(oturum, cagri, adimlar=None):
         yasak, sebep = _etkilesim.finansal_girdi_yasak_mi(args.get("text") or "")
         if yasak:
             raise ValueError(sebep)
+    if ad.startswith("film_"):
+        # Model Turkce parametre adi gonderirse (sorgu) asil MCP semasina cevir.
+        for eski, yeni in (("sorgu", "query"), ("siteler", "sites"),
+                           ("ad", "name"), ("notlar", "notes"),
+                           ("aktif", "enabled"), ("sablon", "search_template")):
+            if yeni not in args and eski in args:
+                args[yeni] = args.pop(eski)
+            else:
+                args.pop(eski, None)
     modul, gercek, _, _, _, _ = ARACLAR[ad]
     if ad == "kod_calistir":
         # Komut sonrasi yeni bulgulari ayirmak icin once durumu al
@@ -1773,6 +1809,11 @@ def _oturum_olustur(body):
     if body.get("sistem"):
         sistem += "\nBot rolu: " + str(body["sistem"])[:2000]
     proje = str(body.get("proje") or "").strip().strip("/")
+    if not proje:
+        sistem += ("\nVARSAYILAN PROJE YERI: Aktif proje secili degil. Yeni bir "
+                   "proje/uygulama yapman gerekirse Serdar baska yol soylemedikce "
+                   "/media/s/PROJELER/Voltran/projeler/<proje-adi> altina yap; "
+                   "dosya yollarini Voltran/projeler/<proje-adi>/ ile baslat.")
     if proje and ".." not in proje:
         sistem += (f"\nAKTIF PROJE: {proje} (tam yol /media/s/PROJELER/{proje}). "
                    "Bu sohbetteki isleri bu proje klasorunde yap; dosya "

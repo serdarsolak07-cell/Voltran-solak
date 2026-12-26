@@ -1,0 +1,2 @@
+# Parcalayici sadece Python standart kutuphanesi kullanir; kurulacak paket yok.
+# Python 3.10+ yeterli (Windows + Ubuntu).

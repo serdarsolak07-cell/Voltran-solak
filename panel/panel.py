@@ -46,6 +46,10 @@ MODULES = [
     ("bakim-mcp", "Bakım / Sağlık", 3941, 3941, "Sistem sağlığı, etkinlik akışı, rutinler, bağlayıcılar"),
     ("tarayici-mcp", "Tarayıcı / Playwright", 3942, 3942, "Playwright MCP: web otomasyonu, snapshot/ref tıklama"),
     ("devtools-mcp", "DevTools / Chrome", 3943, 3943, "Chrome DevTools MCP slim: gezinme, JS, ekran görüntüsü"),
+    ("headroom-mcp", "Headroom / Sıkıştırma", 3944, 3944, "Token sıkıştırma (3 araç)"),
+    ("parcalayici-mcp", "Parçalayıcı + REA", 3945, 3945, "Evrensel dosya/program parçalama (7 araç)"),
+    ("film-mcp", "Film Arama", 3946, 3946, "Kayıtlı sitelerde film/içerik arama (10 araç)"),
+    ("dsbot-mcp", "DS Bot Grubu", 3947, 3947, "Grok Bot grup mantığı: Chief -> Voltran görevi (3 araç)"),
 ]
 STDIO = {
     "skill-mcp": "bash /media/s/PROJELER/Voltran/skill-mcp/scripts/mcp.sh",
@@ -63,6 +67,10 @@ STDIO = {
     "bakim-mcp": "bash /media/s/PROJELER/Voltran/bakim-mcp/scripts/mcp.sh",
     "tarayici-mcp": "bash /media/s/PROJELER/Voltran/tarayici-mcp/scripts/mcp.sh",
     "devtools-mcp": "bash /media/s/PROJELER/Voltran/devtools-mcp/scripts/mcp.sh",
+    "headroom-mcp": "http://127.0.0.1:3944/mcp",
+    "parcalayici-mcp": "python3 /media/s/PROJELER/Voltran/parcalayici-mcp/parcalayici.py mcp",
+    "film-mcp": "\"/media/s/PROJELER/film mcp/.venv/bin/film-mcp\" --language tr",
+    "dsbot-mcp": "http://127.0.0.1:3947/mcp",
 }
 PROVIDERS = [
     {"id": "deepseek", "ad": "DeepSeek", "env": "DEEPSEEK_API_KEY",
@@ -119,8 +127,10 @@ SYSTEMS = [
     ("spring", "Spring AI Site Factory", 3000, "http://127.0.0.1:3000", None),
     ("freefall", "Freefall Web UI", 8866, "http://127.0.0.1:8866",
      ["bash", "/media/s/PROJELER/freefall2/webui-baslat.sh", "--no-open"]),
-    ("parcalayici", "Parçalayıcı", 8799, "http://127.0.0.1:8799",
-     ["bash", "/media/s/PROJELER/parcalayici/start.sh"]),
+    ("parcalayici", "Parçalayıcı + REA", 3945, "http://127.0.0.1:3945",
+     ["bash", "/media/s/PROJELER/Voltran/parcalayici-mcp/baslat.sh"]),
+    ("film-mcp", "Film Arama (MCP)", 3946, "http://127.0.0.1:3946",
+     ["bash", "/media/s/PROJELER/Voltran/film-mcp/baslat.sh", "--no-browser"]),
     ("ortak-hafiza-orj", "Ortak Hafıza (orijinal)", 8795, "http://127.0.0.1:8795", None),
     ("castcut", "Castcut (film)", 47832, "http://127.0.0.1:47832",
      ["bash", "/media/s/PROJELER/castcut/start.sh"]),
@@ -339,7 +349,7 @@ def sistemleri_tara(kuru=False):
     mevcut_adlar = {x["name"].lower() for x in systems_status()}
     bilinen = {p: n for n, p in BILINEN_SERVISLER}
     aday_portlar = sorted((set(bilinen) | _dinleyen_portlar())
-                          - mevcut_portlar - {PORT} - set(range(3921, 3944)))
+                          - mevcut_portlar - {PORT} - set(range(3921, 3947)))
     eklenen, port_adaylari = [], []
     for port in aday_portlar:
         if port < 1024 or not port_open(port):
@@ -833,6 +843,7 @@ def yerel_sec(kaynak, model):
     return {"yerel_model": model, "yerel_kaynak": kaynak}
 
 PROJELER_KOK = VOLTRAN.parent
+VOLTRAN_PROJELER = VOLTRAN / "projeler"  # yeni projeler varsayilan buraya
 GIZLI_ADLAR = {".env", "config.json", "config.toml", "panel-sifre.txt"}
 GIZLI_RE = re.compile(
     r"(^\.env($|\.)|^config\.(json|toml)($|\.)|panel-sifre|sifre|credential|secret|token|password|passwd"
@@ -928,11 +939,17 @@ def baglam_metni(secimler):
         parcalar.append(metin); toplam += len(metin)
     return "\n\n".join(parcalar)
 def projeler_liste():
-    """Sol menude sadece kayitli (eklenmis) projeler listelenir."""
+    """Kayitli projeler + Voltran/projeler altindaki projeler listelenir."""
     a = load_ayarlar()
-    projeler = [{"ad": yol.split("/")[-1], "yol": yol}
-                for yol in a.get("kayitli_projeler", [])
-                if (PROJELER_KOK / yol).is_dir()]
+    yollar = [yol for yol in a.get("kayitli_projeler", [])
+              if (PROJELER_KOK / yol).is_dir()]
+    VOLTRAN_PROJELER.mkdir(exist_ok=True)
+    for alt in sorted(VOLTRAN_PROJELER.iterdir()):
+        if alt.is_dir() and not alt.name.startswith("."):
+            yol = f"{VOLTRAN.name}/projeler/{alt.name}"
+            if yol not in yollar:
+                yollar.append(yol)
+    projeler = [{"ad": yol.split("/")[-1], "yol": yol} for yol in yollar]
     return {"projeler": projeler, "aktif_proje": a.get("aktif_proje", "")}
 def proje_sec(proje):
     proje = str(proje or "").strip().strip("/")
@@ -951,9 +968,9 @@ def proje_olustur(ad):
     ad = ad.replace(" ", "-")[:80]
     if not ad:
         raise ValueError("proje adi gerekli")
-    d = PROJELER_KOK / ad
-    d.mkdir(exist_ok=True)
-    return proje_sec(ad)
+    d = VOLTRAN_PROJELER / ad
+    d.mkdir(parents=True, exist_ok=True)
+    return proje_sec(f"{VOLTRAN.name}/projeler/{ad}")
 
 def mcp_call(tool, args, timeout=90):
     cfg = VOLTRAN / "model-mcp" / "config.json"
@@ -1166,6 +1183,16 @@ def beyin_gorevler():
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
+def ds_kopru(yol, body=None):
+    try:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request("http://127.0.0.1:3947" + yol, data=data,
+            headers={"Content-Type": "application/json"}, method="POST" if data else "GET")
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+    except Exception as e:
+        return {"error": "DS Bot köprüsü kapalı (3947): " + str(e), "mesajlar": []}
+
 HTML = r'''<!doctype html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Voltran Solak Panel</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png"><style>
@@ -1354,6 +1381,7 @@ body.side-closed aside{display:none}
 <div class="toolbar">
 <button type="button" class="iconbtn" id="plusbtn" title="Botlar, MCP ve ayar kısayolları">＋</button>
 <button type="button" class="iconbtn" id="mic" title="Mikrofon">🎤</button>
+<button type="button" class="iconbtn" id="dsbotbtn" title="DS Bot grubu" onclick="dsAc()">🤖</button>
 <button type="button" class="iconbtn" id="voicetask" title="Sesli görev: konuş, bot yapsın, cevabı okusun">🎙️</button>
 <span id="micstatus" class="micstatus" aria-live="polite"></span>
 <span class="sp"></span>
@@ -1361,6 +1389,12 @@ body.side-closed aside{display:none}
 </div></div>
 </form></main>
 
+<div id="dspanel" style="display:none;position:fixed;inset:4% 6% auto 6%;max-height:88%;z-index:60;background:var(--card);border:1px solid var(--bd);border-radius:16px;box-shadow:0 20px 60px #000a;padding:14px;flex-direction:column">
+<header style="display:flex;align-items:center;gap:8px"><b>🤖 DS Bot Grubu</b><span class="mut" id="dsdurum"></span><span class="sp"></span>
+<button class="btn ghost sm" onclick="dsKapat()">Kapat ✕</button></header>
+<div id="dsmesajlar" style="overflow:auto;flex:1;margin:10px 0;display:flex;flex-direction:column;gap:8px;min-height:220px"></div>
+<div style="display:flex;gap:8px"><input id="dsinp" style="flex:1;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card2);color:var(--tx)" placeholder="DS Chief'e yaz, o Voltran'a görev versin…">
+<button class="btn" onclick="dsGonder()">Gönder</button></div></div>
 <div id="secici"><div class="sheet">
 <header><b id="secici-baslik">Dosya seç</b><span class="sp"></span>
 <button class="btn ghost sm" id="secici-klasor-btn" onclick="seciciKlasorSec()" style="display:none">Bu klasörü seç</button>
@@ -2234,6 +2268,18 @@ async function launchSys(id,btn){btn.disabled=true;btn.textContent='…';
  toast(r.error?('Hata: '+r.error):(id+' başlatıldı '+(r.up?'✓':'…')));
  setTimeout(loadSystems,2000)}
 (async()=>{await loadProviders();renderBots();loadSystems();setInterval(loadSystems,30000);await loadSettings();await loadMods();loadProjeler();loadChats()})();
+
+let dsTimer=null;
+async function dsYukle(){try{const d=await jget('/api/ds-grup');const el=$('dsmesajlar');
+ el.innerHTML=(d.mesajlar||[]).map(m=>'<div style="background:var(--card2);border:1px solid var(--bd);border-radius:10px;padding:8px 10px"><b>'+esc(m.kim)+'</b> <span class="mut">'+esc(m.zaman)+'</span><div style="white-space:pre-wrap">'+esc(m.metin)+'</div></div>').join('')||'<div class="mut">Henüz mesaj yok.</div>';
+ el.scrollTop=el.scrollHeight;
+ const s=await jget('/api/ds-durum');$('dsdurum').textContent=s.error?s.error:('Ollama '+(s.ollama?'açık':'kapalı')+' · '+s.model+' · gateway 17830: '+(s.ds_gateway_17830||'kapalı'));
+}catch(e){}}
+function dsAc(){$('dspanel').style.display='flex';dsYukle();clearInterval(dsTimer);dsTimer=setInterval(dsYukle,3000);$('dsinp').focus()}
+function dsKapat(){$('dspanel').style.display='none';clearInterval(dsTimer)}
+async function dsGonder(){const v=$('dsinp').value.trim();if(!v)return;$('dsinp').value='';
+ await jpost('/api/ds-gonder',{message:v});dsYukle()}
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&document.activeElement&&document.activeElement.id==='dsinp')dsGonder()});
 </script></body></html>'''
 
 class H(BaseHTTPRequestHandler):
@@ -2299,6 +2345,10 @@ class H(BaseHTTPRequestHandler):
                     self._send(200, json.loads(_r.read().decode()))
             except Exception as _e:
                 self._send(502, {"error": f"bakim-mcp kapali: {_e}"})
+        elif p == "/api/ds-grup":
+            self._send(200, ds_kopru("/api/grup"))
+        elif p == "/api/ds-durum":
+            self._send(200, ds_kopru("/api/durum"))
         elif p == "/api/modules":
             self._send(200, {"modules": modules_status()})
         elif p == "/api/ayarlar":
@@ -2390,7 +2440,9 @@ class H(BaseHTTPRequestHandler):
                     self._send(200, json.loads(r.read().decode("utf-8", "replace")))
                 return
             body = self._json_body()
-            if p == "/api/chat":
+            if p == "/api/ds-gonder":
+                self._send(200, ds_kopru("/api/grup/gonder", body))
+            elif p == "/api/chat":
                 self._send(200, model_chat(body))
             elif p == "/api/chat-baslat":
                 self._send(200, model_chat_baslat(body))

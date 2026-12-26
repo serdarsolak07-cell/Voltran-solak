@@ -58,3 +58,21 @@ gelistirme_eksikler.txt
 gui/logo.png
 gui/logo.ico
 gui/logo.icns
+
+parcalayici-mcp/rea-venv/
+parcalayici-mcp/usb-rea-venv/
+parcalayici-mcp/raporlar/
+parcalayici-mcp/ciktilar/
+parcalayici-mcp/.run/
+film-mcp/.run/
+
+# Voltran'in olusturdugu projeler (kendi klasoru altinda)
+projeler/*
+!projeler/README.md
+
+# DS Bot upstream/runtime (yerel kurulum, repoya girmez)
+ds-bot/
+dsbot-mcp/grup.jsonl
+dsbot-mcp/.run/
+.ds-clone.sh
+headroom-mcp/.home/

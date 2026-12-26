@@ -30,6 +30,10 @@ MODS=(
   "bakim-mcp:.run/bakim-mcp.pid"
   "tarayici-mcp:.run/tarayici-mcp.pid"
   "devtools-mcp:.run/devtools-mcp.pid"
+  "headroom-mcp:.run/headroom-mcp.pid"
+  "parcalayici-mcp:.run/parcalayici-mcp.pid"
+  "film-mcp:.run/film-mcp.pid"
+  "dsbot-mcp:.run/dsbot-mcp.pid"
   "beyin-mcp:.run/beyin-mcp.pid"
 )
 
